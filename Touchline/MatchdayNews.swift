@@ -27,10 +27,10 @@ enum NewsSource: Hashable {
     func url(for language: Language) -> URL {
         switch self {
         case .google: return LeagueNewsFeed.url(for: language)
-        case .dongqiudi: return URL(string: "https://api.dongqiudi.com/app/tabs/web/4.json")!
+        case .dongqiudi: return URL(string: "https://api.dongqiudi.com/app/tabs/web/3.json")!
         case .chinaNews: return URL(string: "https://www.chinanews.com.cn/rss/sports.xml")!
         case .libertyTimes: return URL(string: "https://news.ltn.com.tw/rss/sports.xml")!
-        case .soccerKing: return URL(string: "https://www.soccer-king.jp/news/world/ita/feed")!
+        case .soccerKing: return URL(string: "https://www.soccer-king.jp/news/world/eng/feed")!
         case .getItalianFootballNews: return URL(string: "https://www.getfootballnewsitaly.com/feed/")!
         case .bingTaiwan, .bingEngland:
             let taiwan = self == .bingTaiwan
@@ -60,7 +60,7 @@ enum LeagueNewsFeed {
         case .zh: return [.dongqiudi, .google, .chinaNews]
         case .zhHant: return [.bingTaiwan, .google, .libertyTimes]
         case .ja: return [.soccerKing, .google]
-        default: return [.getItalianFootballNews, .bingEngland, .google]
+        default: return [.bingEngland, .google]
         }
     }
 
@@ -175,7 +175,7 @@ enum LeagueNewsFeed {
 
     private static func readDongqiudi(_ data: Data) throws -> [LeagueHeadline] {
         guard let channel = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              channel["label"] as? String == "意甲", let articles = channel["articles"] as? [[String: Any]]
+              channel["label"] as? String == "英超", let articles = channel["articles"] as? [[String: Any]]
         else { throw URLError(.cannotParseResponse) }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -198,11 +198,15 @@ final class HeadlineParser: NSObject, XMLParserDelegate {
     init(source: NewsSource = .google) { self.source = source }
 
     // The general Chinese sports feeds also carry many other sports and leagues.
-    private static let chineseLeagueTerms = ["意甲", "義甲", "尤文图斯", "尤文圖斯", "祖雲達斯", "祖云达斯", "祖文特斯", "国际米兰", "國際米蘭",
-        "AC米兰", "AC米蘭", "拿玻里", "那不勒斯", "亞特蘭大隊", "拉齐奥", "拉齊奧", "拉素", "羅馬隊", "罗马队", "祖記", "國米", "国米"]
-    private static let englishLeagueTerms = ["serie a", "italian football", "coppa italia", "juventus", "atalanta", "milan",
-        "roma", "napoli", "lazio", "bologna", "como", "torino", "parma", "cagliari", "frosinone", "inter",
-        "monza", "fiorentina", "udinese", "genoa", "lecce", "sassuolo", "verona", "pisa", "cremonese", "venezia"]
+    private static let chineseLeagueTerms = ["英超", "阿森纳", "阿森納", "曼城", "曼联", "曼聯", "利物浦", "切尔西", "車路士", "切爾西",
+        "热刺", "熱刺", "纽卡", "紐卡", "阿斯顿维拉", "阿斯頓維拉", "维拉", "維拉", "埃弗顿", "愛華頓", "埃弗頓", "布莱顿", "布萊頓",
+        "西汉姆", "韋斯咸", "西漢姆", "水晶宫", "水晶宮", "富勒姆", "富咸", "狼队", "狼隊", "伯恩茅斯", "般尼茅夫",
+        "布伦特福德", "賓福特", "诺丁汉森林", "諾定咸森林", "森林", "利兹联", "列斯聯", "桑德兰", "新特蘭", "考文垂", "高雲地利",
+        "赫尔城", "侯城", "伊普斯维奇", "葉士域治"]
+    private static let englishLeagueTerms = ["premier league", "epl", "arsenal", "manchester city", "man city", "manchester united",
+        "man utd", "man united", "liverpool", "chelsea", "tottenham", "spurs", "newcastle", "aston villa", "everton", "brighton",
+        "west ham", "crystal palace", "fulham", "wolves", "bournemouth", "brentford", "nottingham forest", "leeds", "sunderland",
+        "coventry", "hull city", "ipswich"]
     private let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")

@@ -46,7 +46,7 @@ struct RootView: View {
     var body: some View {
         Group {
             if l.book == nil {
-                VStack(spacing:18){Text("Premier League: Offline Season Sim").font(.title.weight(.black));if l.notice.isEmpty{ProgressView()}else{Text(l.tr("本机存档未能读取","Local storage unavailable","保存データを読み込めません"));Button(l.tr("重试","Retry","再試行")){l.boot()}}}
+                VStack(spacing:18){Text("Premier XI").font(.title.weight(.black));if l.notice.isEmpty{ProgressView()}else{Text(l.tr("本机存档未能读取","Local storage unavailable","保存データを読み込めません"));Button(l.tr("重试","Retry","再試行")){l.boot()}}}
             } else if l.clubID.isEmpty {NavigationStack{ClubPicker()}}
             else {
                 TabView(selection:$tab) {
