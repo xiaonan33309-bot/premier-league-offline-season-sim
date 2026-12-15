@@ -1,6 +1,6 @@
 name: Locked match predictions
 
-# One minute before every real Serie A kickoff, write the app's forecast for that match
+# One minute before every real Premier League kickoff, write the app's forecast for that match
 # into Models/predictions.json and commit it, so every phone shows the same prediction
 # and it cannot change once the match has started. Later checks add the real result.
 #

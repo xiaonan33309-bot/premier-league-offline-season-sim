@@ -1,6 +1,6 @@
 name: Real injuries and suspensions
 
-# Twice a day: read the public Serie A injury and suspension lists
+# Twice a day: read the public Premier League injury and suspension lists
 # (Tools/build-availability.mjs, polite access only) and publish Models/availability.json,
 # which installed apps download on their next open. Nothing is committed when no source
 # was usable or nothing changed.

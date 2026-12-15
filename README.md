@@ -10,11 +10,14 @@ This project is a port of [Serie A: Offline Season Sim](https://github.com/xiaon
 | --- | --- |
 | Clubs | All 20 clubs of 2026/27, including promoted Coventry City, Hull City and Ipswich Town, with English, Chinese and Japanese names and kit colours (`Tools/season.mjs`). |
 | Fixtures | All 380 fixtures from [openfootball](https://github.com/openfootball/football.json) `2026-27/en.1.json`, kickoffs in UK time ([CSV](docs/2026-27-premier-league-fixtures.csv)). |
-| Scores | Results that openfootball has published. The rest of the played rounds still need a second source (the English Wikipedia season article). |
+| Scores | Every played match: openfootball plus the results grid of the English Wikipedia article "2026–27 Premier League". |
 | Ratings history | Premier League and Championship results 2017/18 to 2025/26 from openfootball, used for the pre-match forecasts. |
-| Squads and players | Not yet bundled. The open squad file, Wikidata names and the club season articles still have to be read for the 20 English clubs. Until then the bundled season has no players and the test suite that plays matches does not pass. |
-| Match reports, bookings, scorers, injuries and news | Still read from Italian sources; to be moved to English ones. The scheduled data workflows are disabled until then. |
-| Match model | Trained on public Wyscout event data from Serie A; the same public dataset also covers the 2017/18 Premier League for a future refit. |
+| Squads and players | 582 players from the open squad file ([OpenFootballBase](https://florentfougeres.github.io/OpenFootballBase/), `ENG-PL`) and the clubs' English Wikipedia season articles, with Chinese and Japanese names from Wikidata. Player ratings are rebuilt from Wikidata and the club season articles (`Tools/build-player-ratings.mjs`). |
+| Match reports, bookings and scorers | Read from English Wikipedia (club season articles and the season article). The season article has no assists table yet, so the assists leaderboard stays empty until it does. |
+| Injuries | `Tools/build-availability.mjs` reads Premier League injury lists (soccernews, sportsgambler). |
+| News | Headlines are in English, Chinese and Japanese; some news feeds are still Italian sources and still need replacing. |
+| League models | Refit on Premier League data: team attack/defence and home advantage (`Tools/fit_models.py`, held-out 2025/26 log loss 1.035 vs 1.082 baseline), dynamic ratings (`Tools/fit-ratings.mjs`, 2019/20 to 2023/24 walk-forward, held out 2024/25 and 2025/26) and club heritage (`Tools/fit-heritage.mjs`). |
+| Match event models | Pass, shot, xG, set-piece and line-up models are still the ones trained on public Wyscout 2017/18 event data from Serie A. They describe football in general; the same public dataset covers the 2017/18 Premier League for a future refit. |
 
 ## Run the iPhone app
 
