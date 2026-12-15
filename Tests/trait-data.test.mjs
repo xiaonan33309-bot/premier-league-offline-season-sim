@@ -54,6 +54,6 @@ test('offline position evidence matches roster IDs, uses football vocabulary and
     }
   }
   assert.ok(!catalog.Q23806); // Number ten as a quantity is not a position.
-  const bastoni=league.players.find(p=>p.en==='Alessandro Bastoni');
-  assert.ok(byPlayer[bastoni.qid].some(id=>catalog[id].slot==='CB'));
+  const dias=league.players.find(p=>p.en==='Rúben Dias');
+  assert.ok(byPlayer[dias.qid].some(id=>catalog[id].slot==='CB'));
 });

@@ -1,5 +1,5 @@
 // Fit the dynamic rating parameters by walk-forward ranked probability score.
-// Tunes on Serie A 2019/20-2023/24 and reports the untouched 2024/25 and 2025/26
+// Tunes on Premier League 2019/20-2023/24 and reports the untouched 2024/25 and 2025/26
 // seasons. Usage: node Tools/fit-ratings.mjs [--write]
 import fs from 'node:fs';
 import '../Touchline/Resources/ratings.js';
@@ -53,7 +53,7 @@ const hist=R.decodeHistory(history).filter(m=>m.league===1&&R.seasonOf(m.day)===
 for(const m of hist){const h=tm.teams[m.home]||[0,0],a=tm.teams[m.away]||[0,0];
   const o=R.outcome(Math.exp(tm.base+tm.home+h[0]+a[1]),Math.exp(tm.base+a[0]+h[1]),tm.rho);
   const res=m.hg>m.ag?0:m.hg===m.ag?1:2;sRps+=R.rps(o.probs,res);sLL-=Math.log(o.probs[res]);n++}
-const result={params:p,validation:{tuning:'Serie A 2019/20-2023/24 walk-forward',tuningObjective:+best.toFixed(5),
+const result={params:p,validation:{tuning:'Premier League 2019/20-2023/24 walk-forward',tuningObjective:+best.toFixed(5),
   heldOut2024:report(2024,2024),heldOut2025:report(2025,2025),
   shippedStaticRatings2025InSample:{note:'teamModel was refitted including 2025/26; its documented held-out log loss is '+model.teamValidation.dcLogLoss,matches:n,rps:+(sRps/n).toFixed(5),logLoss:+(sLL/n).toFixed(5)}}};
 console.log(JSON.stringify(result,null,1));

@@ -370,7 +370,7 @@ struct Leaders:View{
             ForEach(result){r in HStack{Text(l.player(r.id)?.name(l.language) ?? r.name(l.language));Spacer();Text("\(r.count)").monospacedDigit().bold()}}
         }footer:{
             if let board=l.leaderboardSnapshot(sim,stat:stat) {
-                let source=stat=="goals" ? "it.wikipedia.org":"hu.wikipedia.org"
+                let source="en.wikipedia.org"
                 VStack(alignment:.leading,spacing:5){
                     Text(l.tr("已发布的领先球员截至 \(board.through)，另计本机收录的后续比赛记录。","Published leaders through \(board.through), plus available later match reports.","公開ランキングは \(board.through) 時点。以降は端末に記録された試合を加算します。"))
                     if let url=URL(string:"https://"+source+"/w/index.php?oldid="+String(board.revision)){Link("Wikipedia · "+board.through,destination:url)}

@@ -35,7 +35,7 @@ enum NewsSource: Hashable {
         case .bingTaiwan, .bingEngland:
             let taiwan = self == .bingTaiwan
             return URL(string: "https://www.bing.com/news/search")!.appending(queryItems: [
-                URLQueryItem(name: "q", value: taiwan ? "義甲" : "\"Serie A\" Italian football"),
+                URLQueryItem(name: "q", value: taiwan ? "英超" : "\"Premier League\" football"),
                 URLQueryItem(name: "format", value: "rss"),
                 URLQueryItem(name: "mkt", value: taiwan ? "zh-TW" : "en-GB"),
                 URLQueryItem(name: "setlang", value: taiwan ? "zh-Hant" : "en")
@@ -90,10 +90,10 @@ enum LeagueNewsFeed {
     static func url(for language: Language) -> URL {
         let edition: (query: String, language: String, country: String, id: String)
         switch language.resolved {
-        case .zh: edition = ("意甲", "zh-CN", "CN", "CN:zh-Hans")
-        case .zhHant: edition = ("義甲", "zh-TW", "TW", "TW:zh-Hant")
-        case .ja: edition = ("セリエA", "ja", "JP", "JP:ja")
-        default: edition = ("Italian Serie A football", "en-GB", "GB", "GB:en")
+        case .zh: edition = ("英超", "zh-CN", "CN", "CN:zh-Hans")
+        case .zhHant: edition = ("英超", "zh-TW", "TW", "TW:zh-Hant")
+        case .ja: edition = ("プレミアリーグ", "ja", "JP", "JP:ja")
+        default: edition = ("Premier League football", "en-GB", "GB", "GB:en")
         }
         return URL(string: "https://news.google.com/rss/search")!.appending(queryItems: [
             URLQueryItem(name: "q", value: edition.query + " when:14d"),
@@ -451,7 +451,7 @@ private struct LeagueNewsList: View {
     @State private var retry = 0
     @State private var lastRetry = 0
 
-    private var heading: String { league.tr("意甲新闻", "Serie A news", "セリエAニュース") }
+    private var heading: String { league.tr("英超新闻", "Premier League news", "プレミアリーグニュース") }
     private var rows: ArraySlice<LeagueHeadline> { headlines.prefix(preview ? 2 : headlines.count) }
 
     var body: some View {
@@ -468,7 +468,7 @@ private struct LeagueNewsList: View {
                             Text(league.tr("全部", "See all", "すべて"))
                             Image(systemName: "chevron.forward").font(.caption2.bold())
                         }.font(.subheadline.weight(.semibold)).frame(minHeight: 44)
-                    }.accessibilityLabel(league.tr("查看全部意甲新闻", "See all Serie A news", "セリエAニュースをすべて見る"))
+                    }.accessibilityLabel(league.tr("查看全部英超新闻", "See all Premier League news", "プレミアリーグニュースをすべて見る"))
                 }
             }
             ForEach(rows) { item in

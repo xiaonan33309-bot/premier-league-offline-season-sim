@@ -1,6 +1,6 @@
 // Club heritage for the match engine's character model: each club's long-run level
-// in the dynamic ratings (attack minus defence at the end of every Serie A season
-// in the bundled history, recent seasons weighted more, seasons outside Serie A
+// in the dynamic ratings (attack minus defence at the end of every Premier League season
+// in the bundled history, recent seasons weighted more, seasons outside the Premier League
 // counting as a low level), as a z-score across the current clubs.
 //   node Tools/fit-heritage.mjs [--write]
 import fs from 'node:fs';
@@ -16,14 +16,16 @@ snapshot(current);
 const seasons=[...new Set(Object.values(ends).flatMap(e=>Object.keys(e)))].map(Number).sort();
 const level=name=>{let w=0,v=0;for(const s of seasons){const weight=.85**(seasons.at(-1)-s);const x=ends[name]?.[s]??-1.2;v+=weight*x;w+=weight}return v/w};
 const rows=season.clubs.map(c=>({id:c.id,name:c.official||c.en,level:level(c.official||c.en)}));
-// Honours through 2024/25 (public record): Serie A titles, European Cup/Champions
-// League, UEFA Cup/Europa League and Cup Winners' Cup, Coppa Italia. A club's
-// pedigree is half its recent level and half its trophy history.
-const honours={JUV:{league:36,europe:2,uefa:4,cup:15},INT:{league:20,europe:3,uefa:3,cup:9},MIL:{league:19,europe:7,uefa:2,cup:5},
-  NAP:{league:4,europe:0,uefa:1,cup:6},ROM:{league:3,europe:0,uefa:.5,cup:9},LAZ:{league:2,europe:0,uefa:1,cup:7},FIO:{league:2,europe:0,uefa:1,cup:6},
-  TOR:{league:7,europe:0,uefa:0,cup:5},BOL:{league:7,europe:0,uefa:0,cup:3},GEN:{league:9,europe:0,uefa:0,cup:1},PAR:{league:0,europe:0,uefa:3,cup:3},
-  ATA:{league:0,europe:0,uefa:1,cup:1},CAG:{league:1,europe:0,uefa:0,cup:0},VEN:{league:0,europe:0,uefa:0,cup:1},UDI:{league:0,europe:0,uefa:0,cup:0},
-  SAS:{league:0,europe:0,uefa:0,cup:0},LEC:{league:0,europe:0,uefa:0,cup:0},COM:{league:0,europe:0,uefa:0,cup:0},MON:{league:0,europe:0,uefa:0,cup:0},FRO:{league:0,europe:0,uefa:0,cup:0}};
+// Honours through 2024/25 (public record): English top-flight titles, European Cup/Champions
+// League, UEFA Cup/Europa League, Fairs Cup and Cup Winners' Cup (the 2025 Conference League
+// counts half), FA Cup. A club's pedigree is half its recent level and half its trophy history.
+const honours={MUN:{league:20,europe:3,uefa:2,cup:13},LIV:{league:20,europe:6,uefa:3,cup:8},ARS:{league:13,europe:0,uefa:2,cup:14},
+  MCI:{league:10,europe:1,uefa:1,cup:7},CHE:{league:6,europe:2,uefa:4.5,cup:8},EVE:{league:9,europe:0,uefa:1,cup:5},
+  AVL:{league:7,europe:1,uefa:0,cup:7},SUN:{league:6,europe:0,uefa:0,cup:2},NEW:{league:4,europe:0,uefa:1,cup:6},
+  TOT:{league:2,europe:0,uefa:4,cup:8},LEE:{league:3,europe:0,uefa:2,cup:1},NFO:{league:1,europe:2,uefa:0,cup:2},
+  IPS:{league:1,europe:0,uefa:1,cup:1},COV:{league:0,europe:0,uefa:0,cup:1},CRY:{league:0,europe:0,uefa:0,cup:1},
+  BHA:{league:0,europe:0,uefa:0,cup:0},BOU:{league:0,europe:0,uefa:0,cup:0},BRE:{league:0,europe:0,uefa:0,cup:0},
+  FUL:{league:0,europe:0,uefa:0,cup:0},HUL:{league:0,europe:0,uefa:0,cup:0}};
 const trophies=id=>{const h=honours[id]||{};return Math.log1p((h.league||0)+2.5*(h.europe||0)+.8*(h.uefa||0)+.3*(h.cup||0))};
 const z=(list,key)=>{const m=list.reduce((a,r)=>a+r[key],0)/list.length,sd=Math.sqrt(list.reduce((a,r)=>a+(r[key]-m)**2,0)/list.length);return r=>(r[key]-m)/sd};
 for(const r of rows)r.trophies=trophies(r.id);

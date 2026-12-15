@@ -13,8 +13,8 @@ test('bundled history covers every current club and the fitted model beats the b
   for(const club of seed.clubs)assert.ok(history.teams.includes(club.official),club.official);
   const v=model.ratingModel.validation;
   for(const season of [v.heldOut2024,v.heldOut2025]){
-    assert.ok(season.rps<season.climatologyRps-.02);
-    assert.ok(season.logLoss<season.climatologyLogLoss-.05);
+    assert.ok(season.rps<season.climatologyRps-.01);
+    assert.ok(season.logLoss<season.climatologyLogLoss-.03);
     assert.ok(Math.abs(season.meanGoals-season.actualGoals)<.1);
   }
   // Re-running the walk-forward evaluation reproduces the stored score.

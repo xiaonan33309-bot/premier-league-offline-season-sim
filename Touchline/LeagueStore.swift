@@ -469,21 +469,22 @@ final class LeagueStore: ObservableObject {
             scoreFeed=raw
         }catch{publicOK=false}}
         if channel == .calendar || channel == .openData {
-            async let assistPage=try? matchSources.assistLeaders()
             do {
                 let (raw,reference)=try await matchSources.calendar()
                 if let reference{try synchronizeClock(reference)}
                 calendarFeed=raw
             }catch{publicOK=false}
-            for (stat,page) in [("goals",calendarFeed),("assists",await assistPage)] {
+            // One season article holds both tables. "Top assists" appears only once editors add
+            // it, so its absence does not mark the sync incomplete.
+            for stat in ["goals","assists"] {
                 do{
-                    guard let page,let people=book?.players else{throw GameError.message("source")}
+                    guard let page=calendarFeed,let people=book?.players else{throw GameError.message("source")}
                     let board:PublicLeaderboard=try vm.call("Feeds","publicLeaders",[stat,try clubList.object(),try people.object(),page])
                     if board.revision>(book?.leaderboards?[stat]?.revision ?? 0) {
                         if book?.leaderboards==nil{book?.leaderboards=[:]}
                         book?.leaderboards?[stat]=board
                     }
-                }catch{publicOK=false}
+                }catch{if stat=="goals"{publicOK=false}}
             }
         }
         syncStep(channel == .openData ? 0.35:0.5,"fixtures")
