@@ -275,7 +275,7 @@ struct FootballSource {
         return (data,date)
     }
     func season() async throws -> (Int,Date?) {
-        let (doc,clock)=try await item("leagues/384",include:"seasons")
+        let (doc,clock)=try await item("leagues/8",include:"seasons")
         let seasons=doc["seasons"] as? [Payload] ?? []
         guard let current=seasons.first(where: { item in
             let name=item["name"] as? String ?? ""

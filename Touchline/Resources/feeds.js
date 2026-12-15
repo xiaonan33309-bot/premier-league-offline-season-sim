@@ -341,7 +341,7 @@ function communityCalendar(clubs,base,wiki,now){
 }
 function fixture(clubs,base,raw,observedAt){
   const home=raw.participants?.find(p=>p.meta?.location==='home'),away=raw.participants?.find(p=>p.meta?.location==='away');
-  if(!home||!away||clubID(clubs,home.name)!==base.home||clubID(clubs,away.name)!==base.away||raw.league_id!==384)return null;
+  if(!home||!away||clubID(clubs,home.name)!==base.home||clubID(clubs,away.name)!==base.away||raw.league_id!==8)return null;
   const states={1:'NS',2:'INPLAY_1ST_HALF',3:'HT',4:'BREAK',5:'FT',6:'INPLAY_ET',7:'AET',8:'FT_PEN',9:'INPLAY_PENALTIES',10:'POSTPONED',11:'SUSPENDED',12:'CANCELLED',13:'TBA',14:'WO',15:'ABANDONED',16:'DELAYED',17:'AWARDED',18:'INTERRUPTED',19:'AWAITING_UPDATES',20:'DELETED',21:'EXTRA_TIME_BREAK',22:'INPLAY_2ND_HALF',23:'INPLAY_ET_2ND_HALF',25:'PEN_BREAK',26:'PENDING'};
   const code=String(raw.state?.state||raw.state?.developer_name||states[raw.state_id]||'UNKNOWN').toUpperCase();
   const status=finalStates.has(code)?'final':code==='NS'?'scheduled':['TBA','PENDING','UNKNOWN'].includes(code)?'unconfirmed':['POSTP','POSTPONED','CANC','CANCELLED','SUSP','SUSPENDED','ABAN','ABANDONED','DELAYED','DELETED','INTERRUPTED'].includes(code)?'postponed':'live';
@@ -699,7 +699,10 @@ function squadTableRows(text){
       // before it (No., Player, Pos.).
       // Templates (flags, footnotes naming a birthplace) are left out of the search.
       const bare=i=>{let v=cells[i]?.value||'',last;do{last=v;v=v.replace(/\{\{[^{}]*\}\}/g,'')}while(v!==last);return v};
-      const at=[pos+1,pos-1,pos-2,pos+2].find(i=>i>=0&&/\[\[[^\]]+\]\]/.test(bare(i)))??-1;
+      const linked=i=>i>=0&&/\[\[[^\]]+\]\]/.test(bare(i));
+      // Two cells away only across a flag (No., Player, Nat., Pos.) or a squad number (Pos., No., Player).
+      const at=linked(pos+1)?pos+1:linked(pos-1)?pos-1:
+        linked(pos-2)&&!plainName(bare(pos-1))?pos-2:linked(pos+2)&&/^\d{1,2}\**$/.test(plainName(cells[pos+1]?.value||''))?pos+2:-1;
       if(at<0)continue;
       const link=/\[\[([^\]]+)\]\]/.exec(bare(at));
       const target=link[1].split('|')[0].trim(),shown=(link[1].split('|')[1]||target).replace(/\s*\([^)]*\)$/,'').trim();

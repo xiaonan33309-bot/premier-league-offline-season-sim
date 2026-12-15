@@ -5,79 +5,82 @@ import '../Touchline/Resources/feeds.js';
 const seed=JSON.parse(fs.readFileSync(new URL('../Touchline/Resources/season.json',import.meta.url)));
 const open=seed.players.filter(p=>p.listedBy!=='wikipedia');
 const page=(title,text,revid=7)=>({title,revisions:[{revid,slots:{main:{content:text}}}]});
-const inter=open.filter(p=>p.club==='INT'),title=inter[0].source;
-const listed=inter.slice(0,3).map(p=>`{{Calciatore in rosa|n=${p.number}|nazione=ITA|ruolo=C|nome=[[${p.en}]]}}`).join('\n');
-// Shaped like the it.wikipedia club season pages (2026-27 Inter, Frosinone, Cagliari, Lecce).
-const text=`== Rosa ==
-{{Calciatore in rosa/inizio}}
+const arsenal=open.filter(p=>p.club==='ARS'),title=arsenal[0].source;
+const listed=arsenal.slice(0,3).map(p=>`|-\n| ${p.number} || ${p.role} || {{flagicon|ENG}} [[${p.en}]] || 5+1 || 0`).join('\n');
+// Shaped like the en.wikipedia club season pages (2026–27 Arsenal, Coventry City, Newcastle United).
+const text=`==First team==
+===First team squad===
+{| class="wikitable"
+|-
+! No. !! Player !! Nat. !! Position(s)
+|-
+| 41
+| [[New Defender (footballer)|New Defender]]
+| {{Flagicon|SCO}}{{Efn|Born in [[Milton Keynes]], England.}}
+| [[Defender (association football)#Centre-back|CB]]
+|-
+| 52 || [[Academy Forward]] || [[Forward (association football)#Winger|RW]] || {{flagicon|ENG}} || [[Hale End]]
+|-
+| 8 || ''[[Sold Midfielder]]''<sup>†</sup> || [[Midfielder|CM]] || {{flagicon|ENG}}
+|-
+| 30 || [[Loaned Out]] || [[Forward (association football)|FW]] || {{flagicon|ENG}}
+|}
+==Contracts and transfers==
+===Loans out===
+{| class="wikitable"
+|-
+| 1 Sep 2026 || 30 || FW || [[Loaned Out]] || [[Werder Bremen]]
+|}
+==Statistics==
+===Appearances===
+{| class="wikitable"
+|-
+! No. !! Pos. !! Player !! [[2026–27 Premier League|Premier League]] !! FA Cup
 ${listed}
-{{Calciatore in rosa|n=25|nazione=CHE|ruolo=D|nome=[[Manuel Akanji]]}}
-{{Calciatore in rosa|n=''8''|nazione=ITA|nome=''[[Sold Midfielder]]''<ref name=cessest>Ceduto durante la sessione estiva.</ref>|ruolo=C}}
-{{Calciatore in rosa|n=43|ruolo=D|nazione=ITA|nome=Filippo Pagnucco}}{{efn|Aggregato dalle squadre giovanili.<ref>{{cita web|url=https://example.org|titolo=x}}</ref>|name=Y}}{{Calciatore in rosa|n=52|ruolo=C|nazione=ITA|nome=Stefano Turco}}
-{{Calciatore in rosa|n=30|nazione=ITA|ruolo=A|nome=[[Loaned Out]]}}
-{{Calciatore in rosa/medio}}
-{{Calciatore in rosa/fine}}
-
-== Calciomercato ==
-{| class="wikitable"
-! colspan="4" | Acquisti
 |-
-| A || [[Loaned Out]] || {{Calcio Ried|N}} || ''fine prestito''
-|}
-{| class="wikitable"
-! colspan="4" | Cessioni
+| 41 || DF || {{flagicon|SCO}} [[New Defender (footballer)|New Defender]] || 14 || 0
 |-
-| A || [[Loaned Out]] || {{Calcio Servette|N}} || ''prestito''
-|}
-
-== Statistiche ==
-{{Statistiche dei giocatori
-|Competizione1 = Serie A
-|Competizione2 = Coppa Italia
-| {{Sortname|M.|Akanji|Manuel Akanji}} {{Sommastat|14|1|2|0 |1|0|0|0}}
-| {{Sortname|Y.|Sugawara|Yukinari Sugawara}} {{Sommastat|6|0|0|0 |0|0|0|0}}
-| {{Sortname|A.|Keeper|Alt Keeper}} {{Sommastat|2|-3|0|0 |0|0|0|0}}
-| {{Sortname|U.|Unused|Cup Only}} {{Sommastat|0|0|0|0 |2|0|0|0}}
-| ''{{Sortname|S.|Midfielder|Sold Midfielder}}'' {{Sommastat|2|0|0|0 |0|0|0|0}}
-| {{Sortname|${inter[0].en.split(' ')[0][0]}.|${inter[0].en.split(' ').slice(1).join(' ')||inter[0].en}|${inter[0].en} Fullname Variant}} {{Sommastat|9|0|0|0 |0|0|0|0}}
-}}`;
+| || GK || {{flagicon|ENG}} [[Alt Keeper]] || 2 || 0
+|-
+| 22 || [[Captain (association football)|C]] || [[Captain (association football)|Captain]] || 1 || 0
+|}`;
 const pages={query:{pages:[page(title,text)]}};
 
 test('club season pages fill the registered players the open squad file misses',()=>{
   const rows=Feeds.wikiSquadRows(seed.clubs,open,pages);
   const by=new Map(rows.map(r=>[r.name,r]));
-  assert.deepEqual([...by.keys()].sort(),['Alt Keeper','Filippo Pagnucco','Manuel Akanji','Stefano Turco','Yukinari Sugawara']);
-  const akanji=by.get('Manuel Akanji');
-  assert.equal(akanji.number,25);assert.equal(akanji.role,'DF');assert.equal(akanji.apps,14);assert.equal(akanji.title,'Manuel Akanji');
-  assert.equal(akanji.source,title);assert.equal(akanji.revision,'7');
-  assert.equal(by.get('Filippo Pagnucco').title,null);assert.equal(by.get('Stefano Turco').number,52);
-  // Appearance table only: no squad number; a negative goals column marks a keeper.
-  assert.equal(by.get('Yukinari Sugawara').number,null);assert.equal(by.get('Yukinari Sugawara').role,null);
-  assert.equal(by.get('Alt Keeper').role,'GK');
+  assert.deepEqual([...by.keys()].sort(),['Academy Forward','Alt Keeper','New Defender']);
+  const added=by.get('New Defender');
+  assert.equal(added.number,41);assert.equal(added.role,'DF');assert.equal(added.apps,null);assert.equal(added.title,'New Defender (footballer)');
+  assert.equal(added.source,title);assert.equal(added.revision,'7');
+  assert.equal(by.get('Academy Forward').role,'FW');assert.equal(by.get('Academy Forward').number,52);
+  // Appearance table only: no squad number.
+  assert.equal(by.get('Alt Keeper').number,null);assert.equal(by.get('Alt Keeper').role,'GK');
 });
 
 test('added players carry their Wikidata item, skip listed items and refresh on every sync',()=>{
   const rows=Feeds.wikiSquadRows(seed.clubs,open,pages);
-  const items={'Manuel Akanji':'Q19938984','Yukinari Sugawara':inter[1].qid||'Q1','Alt Keeper':'Q777'};
+  const items={'New Defender (footballer)':'Q19938984','Academy Forward':arsenal[1].qid||'Q1','Alt Keeper':'Q777'};
   const people=Feeds.wikiSquadPlayers(seed.clubs,open,rows,items);
   const added=people.filter(p=>p.listedBy==='wikipedia');
-  const akanji=added.find(p=>p.en==='Manuel Akanji');
-  assert.equal(akanji.id,'Q19938984');assert.equal(akanji.club,'INT');assert.equal(akanji.role,'DF');
+  const defender=added.find(p=>p.en==='New Defender');
+  assert.equal(defender.id,'Q19938984');assert.equal(defender.club,'ARS');assert.equal(defender.role,'DF');
   // The item of a player the open file lists (another spelling) is not added twice.
-  if(inter[1].qid)assert.ok(!added.some(p=>p.en==='Yukinari Sugawara'));
-  assert.ok(added.some(p=>p.id==='INT-filippopagnucco'));
+  if(arsenal[1].qid)assert.ok(!added.some(p=>p.en==='Academy Forward'));
   assert.equal(people.length-open.length,added.length);
   // Without the item lookup the earlier additions stay as they were.
   assert.equal(Feeds.wikiSquadPlayers(seed.clubs,people,rows,null),people);
-  // A later page without Akanji drops him; his earlier fields are kept while listed.
-  const again=Feeds.wikiSquadPlayers(seed.clubs,people.map(p=>p.id==='Q19938984'?{...p,zh:'阿坎吉'}:p),rows,items);
-  assert.equal(again.find(p=>p.id==='Q19938984').zh,'阿坎吉');
-  const later=Feeds.wikiSquadPlayers(seed.clubs,people,rows.filter(r=>r.name!=='Manuel Akanji'),items);
+  // A later page without him drops him; his earlier fields are kept while listed.
+  const again=Feeds.wikiSquadPlayers(seed.clubs,people.map(p=>p.id==='Q19938984'?{...p,zh:'新后卫'}:p),rows,items);
+  assert.equal(again.find(p=>p.id==='Q19938984').zh,'新后卫');
+  const later=Feeds.wikiSquadPlayers(seed.clubs,people,rows.filter(r=>r.name!=='New Defender'),items);
   assert.ok(!later.some(p=>p.id==='Q19938984'));
 });
 
-test('the bundled roster holds the regular starters the open squad file dropped',()=>{
+test('the bundled roster holds the registered players the open squad file dropped',()=>{
   const names=seed.players.filter(p=>p.listedBy==='wikipedia').map(p=>p.club+' '+p.en);
-  for(const n of ['INT Manuel Akanji','FRO Patrizio Masini','MIL Omari Hutchinson','CAG Yukinari Sugawara'])assert.ok(names.includes(n),n);
+  for(const n of ['ARS Piero Hincapié','CHE Robert Sánchez'])assert.ok(names.includes(n),n);
+  // Places, clubs and roles linked in the tables are never read as players.
+  assert.ok(!seed.players.some(p=>/F\.C\.$|^Captain$|Keynes/.test(p.en)));
   const ids=seed.players.map(p=>p.id);assert.equal(new Set(ids).size,ids.length);
 });

@@ -42,7 +42,7 @@ test('target, fit ledger, league scope, source availability, duplicates and timi
 
 test('only played provider full time with actual current scores establishes or preserves the verification timestamp',()=>{
   const base=row(12,'H','X',null,{status:'scheduled',formVerifiedAt:null});
-  const raw={id:12,season_id:4,league_id:384,starting_at_timestamp:base.kickoff,state_id:5,
+  const raw={id:12,season_id:4,league_id:8,starting_at_timestamp:base.kickoff,state_id:5,
     participants:[{id:7,name:'H',meta:{location:'home'}},{id:8,name:'X',meta:{location:'away'}}],
     scores:[{description:'CURRENT',participant_id:7,score:{goals:2}},{description:'CURRENT',participant_id:8,score:{goals:1}}]};
   const parsed=Feeds.fixture(clubs,base,raw,asOf);
