@@ -1,7 +1,7 @@
 // Gather the free public sources for every registered player and build
 // Touchline's player ratings (algorithm: Tools/player-ratings.mjs).
 //   node Tools/build-player-ratings.mjs [--write]
-// Needs network access to it.wikipedia.org and www.wikidata.org (the scheduled
+// Needs network access to en.wikipedia.org and www.wikidata.org (the scheduled
 // GitHub workflow has it). --write updates the bundled
 // Touchline/Resources/player-ratings.json and the downloadable copy in Models/.
 import fs from 'node:fs';
@@ -9,36 +9,10 @@ import crypto from 'node:crypto';
 import '../Touchline/Resources/feeds.js';
 import '../Touchline/Resources/ratings.js';
 import {buildRatings} from './player-ratings.mjs';
+import {wikiRevisions,wikidataClaims as entities} from './wiki.mjs';
 
 const root=new URL('../',import.meta.url),res=f=>JSON.parse(fs.readFileSync(new URL('Touchline/Resources/'+f,root)));
-const agent={'User-Agent':'TouchlineFootball/0.1 (https://github.com/xiaonan33309-bot/premier-league-offline-season-sim; player ratings)'};
-const pause=ms=>new Promise(r=>setTimeout(r,ms));
-async function get(url,tries=4){
-  for(let i=0;;i++){
-    const response=await fetch(url,{headers:agent});
-    if(response.ok)return response.json();
-    if(i>=tries-1||![429,500,502,503,504].includes(response.status))throw Error(url.host+' HTTP '+response.status);
-    await pause(2000*(i+1));
-  }
-}
-async function wikiPages(titles){
-  const out=[];
-  for(let i=0;i<titles.length;i+=20){
-    const url=new URL('https://it.wikipedia.org/w/api.php');
-    url.search=new URLSearchParams({action:'query',titles:titles.slice(i,i+20).join('|'),prop:'revisions',rvprop:'content|ids',rvslots:'main',formatversion:'2',format:'json',redirects:'1'});
-    out.push(...Feeds.wikiPages(await get(url)));
-  }
-  return out;
-}
-async function entities(ids,props='claims|labels'){
-  const out={};
-  for(let i=0;i<ids.length;i+=50){
-    const url=new URL('https://www.wikidata.org/w/api.php');
-    url.search=new URLSearchParams({action:'wbgetentities',ids:ids.slice(i,i+50).join('|'),props,languages:'en',format:'json'});
-    Object.assign(out,(await get(url)).entities||{});await pause(200);
-  }
-  return out;
-}
+async function wikiPages(titles){return Feeds.wikiPages(await wikiRevisions('en',titles))}
 const amount=q=>{const v=q?.[0]?.datavalue?.value;return v?Math.max(0,Math.round(Number(v.amount??v))):null};
 
 // Detailed positions Wikidata names without a lineup slot.
@@ -52,28 +26,28 @@ export async function gather(){
     heightCm:bios[p.qid]?.heightCm??null,birthDate:births[p.qid]??null}));
   const byClub=new Map(season.clubs.map(c=>[c.id,season.players.filter(p=>p.club===c.id)]));
   // This season and the two before it at the same club; recent seasons weigh more.
-  const sources=[...new Set(season.players.map(p=>p.source).filter(t=>t?.endsWith(' 2026-2027')))];
+  const sources=[...new Set(season.players.map(p=>p.source).filter(Feeds.seasonArticle))];
   const seasons=[];
-  for(const [year,weight] of [['2026-2027',1],['2025-2026',.7],['2024-2025',.4]]){
-    const titles=sources.map(t=>t.replace(/ 2026-2027$/,' '+year)),club=new Map(sources.map((t,i)=>[titles[i],season.players.find(p=>p.source===t).club]));
+  for(const [year,label,weight] of [['2026–27','2026-2027',1],['2025–26','2025-2026',.7],['2024–25','2024-2025',.4]]){
+    const titles=sources.map(t=>t.replace(/^2026–27 /,year+' ')),club=new Map(sources.map((t,i)=>[titles[i],season.players.find(p=>p.source===t).club]));
     const stats={},clubGames={};
     for(const page of await wikiPages(titles)){
       const id=club.get(page.title);if(!id)continue;
-      for(const r of Feeds.italianStatistics(page.text)){
-        const p=Feeds.matchPlayer(r.name,byClub.get(id)||[]);
-        if(!p||stats[p.id])continue;
-        const keeper=p.role==='GK'||r.goals<0;
-        stats[p.id]={games:r.apps,goals:keeper?0:r.goals,conceded:keeper?Math.abs(r.goals):null,yellow:r.yellow,red:r.red,minutes:r.apps*72};
-        clubGames[id]=Math.max(clubGames[id]||0,r.apps);
+      for(const [pid,r] of Object.entries(Feeds.clubSeasonStatistics(season.clubs,id,byClub.get(id)||[],page.text))){
+        if(stats[pid])continue;
+        const keeper=season.players.find(p=>p.id===pid)?.role==='GK';
+        stats[pid]={games:r.games,starts:r.starts,goals:keeper?0:r.goals,conceded:null,yellow:r.yellow,red:r.red,minutes:r.starts*84+(r.games-r.starts)*22};
+        clubGames[id]=Math.max(clubGames[id]||0,r.games);
       }
     }
-    seasons.push({season:year,weight,stats,clubGames});
+    seasons.push({season:label,weight,stats,clubGames});
   }
   // Starts, minutes and assists for this season come from the same pages the app reads.
   for(const p of season.players)if(p.publicStats&&seasons[0].stats[p.id])Object.assign(seasons[0].stats[p.id],{starts:p.publicStats.starts,minutes:p.publicStats.minutes});
   for(const row of season.leaderboards?.assists?.rows||[])if(seasons[0].stats[row.id])seasons[0].stats[row.id].assists=row.count;
   // Career appearances and goals by team (Wikidata P54 with P1350/P1351 qualifiers).
   const people=await entities(season.players.map(p=>p.qid).filter(Boolean),'claims');
+  console.log('wikidata players',Object.keys(people).length);
   const teams=new Set();
   for(const e of Object.values(people))for(const c of e.claims?.P54||[])if(c.mainsnak?.datavalue)teams.add(c.mainsnak.datavalue.value.id);
   const teamInfo=await entities([...teams],'claims|labels');
@@ -195,7 +169,7 @@ export function ratingsFile(input,players){
   const day=input.asOf.replace(/-/g,'');
   return {format:1,version:Number(day),generatedAt:input.asOf,
     method:'Touchline player ratings v1 (Tools/player-ratings.mjs): position archetypes + latent level + measured public evidence; overall league-relative, mean 70',
-    sources:['it.wikipedia.org club season articles (CC BY-SA 4.0)','Wikidata (CC0)','Touchline dynamic club ratings','public football statistics websites, averaged (Tools/web-evidence.mjs)'],
+    sources:['en.wikipedia.org club season articles (CC BY-SA 4.0)','Wikidata (CC0)','Touchline dynamic club ratings','public football statistics websites, averaged (Tools/web-evidence.mjs)'],
     players:Object.fromEntries(Object.entries(players).map(([id,o])=>[id,input.profiles?.[id]?{...o,profile:input.profiles[id]}:o]))};
 }
 

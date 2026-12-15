@@ -230,8 +230,9 @@ const seasonArticle=title=>/^2026–27 .+ season$/.test(String(title||''));
 const articleClubs=players=>new Map(players.filter(p=>seasonArticle(p.source)).map(p=>[p.source,p.club]));
 // The "Premier League" section of a club season article: its matchboxes
 // ({{Football box collapsible}}), one field per parameter.
+// Earlier seasons of promoted clubs were in the Championship.
 function leagueBoxes(text){
-  const head=/^(={2,3})[ \t]*Premier League[ \t]*\1[ \t]*\r?$/im.exec(text);
+  const head=/^(={2,3})[ \t]*(?:Premier League|(?:EFL |Football League |Sky Bet )?Championship)[ \t]*\1[ \t]*\r?$/im.exec(text);
   if(!head)return [];
   const nextHeading=new RegExp('^={1,'+head[1].length+'}(?!=)','m');
   const section=text.slice(head.index+head[0].length).split(nextHeading,1)[0];
@@ -679,21 +680,24 @@ const lineOfPosition={GK:'GK',DF:'DF',CB:'DF',LB:'DF',RB:'DF',LWB:'DF',RWB:'DF',
 const positionOf=value=>lineOfPosition[plainName(value).replace(/^\{\{[^{}|]*\|([^{}|]+)\}\}$/,'$1').trim().toUpperCase()]||null;
 function squadTableRows(text){
   const rows=[];
-  const sections=text.split(/^(?=={2,5}[^=])/m).filter(s=>/^={2,4}\s*(?:[^=\n]*squad|appearances|statistics)[^=\n]*={2,4}/i.test(s));
+  const sections=text.split(/^(?=={2,5}[^=])/m).filter(s=>/^={2,4}\s*(?:[^=\n]*squad|appearances|statistics|overall)[^=\n]*={2,4}/i.test(s));
   for(const section of sections){
     let apps=null;
     for(const row of section.split(/^\|-.*$/m)){
-      // A column header naming the Premier League marks where its numbers start.
+      // A column header naming the league marks where its numbers start.
       const headers=[...row.matchAll(/^!(.*)$/gm)].flatMap(m=>m[1].split('!!'));
-      if(headers.some(h=>/premier league/i.test(h)))apps=true;
-      const cells=tableCells(row);
+      if(headers.some(h=>/premier league|championship/i.test(h)||/^league$/i.test(plainName(h.split('|').at(-1)))))apps=true;
+      const cells=tableCells(row.replace(/\{\{\s*sortname\s*\|([^|{}]+)\|([^|{}]+)((?:\|[^{}]*)?)\}\}/gi,(_,first,last,rest)=>{
+        const dab=/\|\s*dab\s*=\s*([^|]+)/.exec(rest)?.[1].trim();
+        return '[['+first.trim()+' '+last.trim()+(dab?' ('+dab+')':'')+'|'+first.trim()+' '+last.trim()+']]';
+      }));
       const pos=cells.findIndex(c=>positionOf(c.value));
       if(pos<0)continue;
       // The player is the linked cell beside the position: after it (No., Pos., Player) or
       // before it (No., Player, Pos.).
       // Templates (flags, footnotes naming a birthplace) are left out of the search.
       const bare=i=>{let v=cells[i]?.value||'',last;do{last=v;v=v.replace(/\{\{[^{}]*\}\}/g,'')}while(v!==last);return v};
-      const at=[pos+1,pos-1,pos-2].find(i=>i>=0&&/\[\[[^\]]+\]\]/.test(bare(i)))??-1;
+      const at=[pos+1,pos-1,pos-2,pos+2].find(i=>i>=0&&/\[\[[^\]]+\]\]/.test(bare(i)))??-1;
       if(at<0)continue;
       const link=/\[\[([^\]]+)\]\]/.exec(bare(at));
       const target=link[1].split('|')[0].trim(),shown=(link[1].split('|')[1]||target).replace(/\s*\([^)]*\)$/,'').trim();
@@ -746,26 +750,81 @@ function wikiSquadPlayers(clubs,players,rows,items){
   const added=publicPlayers(clubs,keep,{},previous).map(p=>({...p,listedBy:'wikipedia'}));
   return [...open,...added];
 }
+// Top-level "|" splits of a template body (links and nested templates keep theirs).
+function templateArgs(body){
+  const out=[];let depth=0,cur='';
+  for(let i=0;i<body.length;i++){
+    const two=body.slice(i,i+2);
+    if(two==='[['||two==='{{'){depth++;cur+=two;i++;continue}
+    if((two===']]'||two==='}}')&&depth){depth--;cur+=two;i++;continue}
+    if(body[i]==='|'&&!depth){out.push(cur.trim());cur='';continue}
+    cur+=body[i];
+  }
+  out.push(cur.trim());
+  return out;
+}
+// {{Extended football squad player}} (or {{Efs player}}) rows of "Appearances and goals":
+// the first positional pair is the league's appearances ("starts+subs") and goals.
 function englishAppearances(text){
-  const head=/^===\s*Appearances and goals\s*===[ \t]*$/im.exec(text);
+  const head=/^={2,4}\s*Appearances(?: and goals)?\s*={2,4}[ \t]*$/im.exec(text);
   if(!head)return [];
   const section=text.slice(head.index+head[0].length).split(/^={2,3}[^=]/m,1)[0];
   const rows=[];
-  for(const m of section.matchAll(/\{\{\s*Extended football squad player\s*\|([^}]*)\}\}/gi)){
-    const parts=m[1].split('|').map(x=>x.trim());
+  for(const m of section.matchAll(/\{\{\s*(?:Extended football squad player|Efs player)\s*\|/gi)){
+    const whole=templateBlock(section.slice(m.index),'(?:Extended football squad player|Efs player)');
+    if(!whole)continue;
+    const parts=templateArgs(whole.slice(whole.indexOf('|')+1,-2));
     const named=Object.fromEntries(parts.filter(x=>/^\w+\s*=/.test(x)).map(x=>{const k=x.indexOf('=');return [x.slice(0,k).trim().toLowerCase(),x.slice(k+1).trim()]}));
     const positional=parts.filter(x=>!/^\w+\s*=/.test(x));
-    const apps=/^(\d+)(?:\+(\d+))?$/.exec(positional[0]||'');
+    const apps=/^(\d+)(?:\s*\+\s*(\d+))?$/.exec(positional[0]||'');
     if(!named.name||!apps)continue;
-    rows.push({name:plainName(named.name),starts:Number(apps[1]),subs:Number(apps[2]||0),goals:Number(positional[1])});
+    const link=/\[\[([^\]]+)\]\]/.exec(named.name);
+    const name=link?link[1].split('|')[0].replace(/\s*\([^)]*\)$/,'').trim():plainName(named.name);
+    rows.push({name,shown:plainName(named.name),starts:Number(apps[1]),subs:Number(apps[2]||0),goals:Number(positional[1])});
   }
   return rows;
 }
+// One club season article: league appearances by player (starts where the table splits
+// them), goals and cards from the club's own league matchboxes. Keyed by player id.
+function clubSeasonStatistics(clubs,club,squad,text){
+  const out={};
+  for(const r of [...squadTableRows(text).filter(r=>r.starts!=null),...englishAppearances(text)]){
+    const p=matchPlayer(r.name,squad)||(r.shown&&matchPlayer(r.shown,squad));
+    if(!p||out[p.id])continue;
+    const games=r.starts+r.subs;
+    out[p.id]={games,starts:Math.min(r.starts,games),goals:0,yellow:0,red:0};
+  }
+  if(!Object.keys(out).length)return out;
+  // Goals and cards from this club's own matchboxes (the other side's are on its page).
+  for(const fields of leagueBoxes(text)){
+    const home=boxClub(clubs,fields.team1),away=boxClub(clubs,fields.team2);
+    const side=home===club?1:away===club?2:0;
+    if(!side||!boxScore(fields.score))continue;
+    for(const line of String(fields['goals'+side]||'').split(/<br\s*\/?\s*>|\r?\n/i)){
+      const first=line.indexOf('{{');
+      if(first<0)continue;
+      const link=/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/.exec(line.slice(0,first));
+      const name=link?link[1].replace(/\s*\([^()]*\)\s*$/,''):plainName(line.slice(0,first).replace(/^\s*\*+/,''));
+      const p=name&&(matchPlayer(name,squad)||(link?.[2]&&matchPlayer(link[2],squad)));
+      const entry=p&&out[p.id];
+      if(!entry)continue;
+      for(const g of line.matchAll(/\{\{\s*goal\s*\|([^{}]+)\}\}/gi)){
+        const parts=g[1].split('|').map(v=>v.trim().toLowerCase().replace(/\./g,''));
+        for(let i=0;i<parts.length;i+=2)if(parts[i]&&parts[i+1]!=='og')entry.goals++;
+      }
+      for(const c of line.matchAll(/\{\{\s*(yel|yellow card|sent\s?off|red card)\s*\|([^{}]+)\}\}/gi)){
+        const kind=c[1].toLowerCase(),args=c[2].split('|').map(x=>x.trim());
+        if(kind==='yel'||kind==='yellow card')entry.yellow++;
+        else if(kind==='red card'||!args[0]||args[0]==='0')entry.red++;
+        else{entry.yellow++;entry.red++}
+      }
+    }
+  }
+  return out;
+}
 // Season player statistics from the English club season articles (the pages already
-// downloaded for match reports): Premier League appearances (and starts where the table
-// splits them) from the squad tables, goals and cards from the league matchboxes, assists
-// from the published leaders. Rows are matched to the registered squads by club and name.
-// Minutes are estimated from starts and appearances.
+// downloaded for match reports), assists from the published leaders. Rows are matched to
+// the registered squads by club and name. Minutes are estimated from starts and appearances.
 function publicPlayerStats(clubs,players,pages,more,leaders,season){
   const sourceClubs=articleClubs(players);
   const byClub=new Map(clubs.map(c=>[c.id,players.filter(p=>p.club===c.id)]));
@@ -775,42 +834,10 @@ function publicPlayerStats(clubs,players,pages,more,leaders,season){
     const club=sourceClubs.get(page.title);
     if(!club||done.has(page.title))continue;
     done.add(page.title);
-    const squad=byClub.get(club)||[];
-    const rows=[...squadTableRows(page.text).filter(r=>r.starts!=null),...englishAppearances(page.text)];
-    if(!rows.length)continue;
+    const rows=clubSeasonStatistics(clubs,club,byClub.get(club)||[],page.text);
+    if(!Object.keys(rows).length)continue;
     revisions[page.title]=page.revision;
-    for(const r of rows){
-      const p=matchPlayer(r.name,squad)||(r.shown&&matchPlayer(r.shown,squad));
-      if(!p||out[p.id])continue;
-      const games=r.starts+r.subs;
-      out[p.id]={source:'wikipedia',season,games,starts:Math.min(r.starts,games),goals:0,conceded:null,yellow:0,red:0};
-    }
-    // Goals and cards from this club's own matchboxes (the other side's are on its page).
-    for(const fields of leagueBoxes(page.text)){
-      const home=boxClub(clubs,fields.team1),away=boxClub(clubs,fields.team2);
-      const side=home===club?1:away===club?2:0;
-      if(!side||!boxScore(fields.score))continue;
-      for(const line of String(fields['goals'+side]||'').split(/<br\s*\/?\s*>|\r?\n/i)){
-        const first=line.indexOf('{{');
-        if(first<0)continue;
-        const link=/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/.exec(line.slice(0,first));
-        const name=link?link[1].replace(/\s*\([^()]*\)\s*$/,''):plainName(line.slice(0,first).replace(/^\s*\*+/,''));
-        const p=name&&(matchPlayer(name,squad)||(link?.[2]&&matchPlayer(link[2],squad)));
-        const entry=p&&out[p.id];
-        if(!entry)continue;
-        for(const g of line.matchAll(/\{\{\s*goal\s*\|([^{}]+)\}\}/gi)){
-          const parts=g[1].split('|').map(v=>v.trim().toLowerCase().replace(/\./g,''));
-          for(let i=0;i<parts.length;i+=2)if(parts[i]&&parts[i+1]!=='og')entry.goals++;
-        }
-        for(const c of line.matchAll(/\{\{\s*(yel|yellow card|sent\s?off|red card)\s*\|([^{}]+)\}\}/gi)){
-          const kind=c[1].toLowerCase(),args=c[2].split('|').map(x=>x.trim());
-          if(kind==='yel'||kind==='yellow card')entry.yellow++;
-          else if(kind==='red card'||!args[0]||args[0]==='0')entry.red++;
-          else if(args[0]==='1'){entry.yellow++;entry.red++}
-          else if(args[0]==='2'){entry.yellow++;entry.red++}
-        }
-      }
-    }
+    for(const [id,r] of Object.entries(rows))out[id]??={source:'wikipedia',season,...r,conceded:null};
   }
   for(const [id,entry] of Object.entries(out))if(role.get(id)==='GK'){entry.goals=0}
   for(const row of leaders?.assists?.rows||[])if(out[row.id]&&Number.isInteger(row.count))out[row.id].assists=row.count;
@@ -838,7 +865,7 @@ function publicPlayerStats(clubs,players,pages,more,leaders,season){
   if(!matched)throw Error('source');
   return {season,players:out,matched,revisions};
 }
-g.Feeds={squadTableRows,seasonArticle,wikiSquadRows,wikiSquadPlayers,matchPlayer,wikiPages,publicPlayerStats,norm,clubID,localized,publicPlayers,publicFixtures,openPlayers,openFixture,openSchedule,publicLeaders,publicMatchReports,communityCalendar,fixture,schedule,squad,report,form,matchProfiles,selection,officialTable,kits,stats,configureTeamForm,teamForm};
+g.Feeds={squadTableRows,clubSeasonStatistics,seasonArticle,wikiSquadRows,wikiSquadPlayers,matchPlayer,wikiPages,publicPlayerStats,norm,clubID,localized,publicPlayers,publicFixtures,openPlayers,openFixture,openSchedule,publicLeaders,publicMatchReports,communityCalendar,fixture,schedule,squad,report,form,matchProfiles,selection,officialTable,kits,stats,configureTeamForm,teamForm};
 })(globalThis);
 
 // The English club season articles publish individually timed, partial booking lists.

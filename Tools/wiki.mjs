@@ -75,3 +75,29 @@ export async function wikidataEntities(ids,{positions=false}={}){
   }
   return out;
 }
+
+// Whole Wikidata entities (claims with qualifiers, English labels). Falls back to the
+// per-item Special:EntityData documents when the action API is rate-limited.
+export async function wikidataClaims(ids,props='claims|labels'){
+  const out={},wanted=[...new Set(ids.filter(id=>/^Q[1-9]\d*$/.test(id)))];
+  let start=0;
+  try{
+    for(;start<wanted.length;start+=50){
+      const u=new URL('https://www.wikidata.org/w/api.php');
+      u.search=new URLSearchParams({action:'wbgetentities',ids:wanted.slice(start,start+50).join('|'),props,languages:'en',format:'json'});
+      Object.assign(out,(await getJSON(u,{rateLimited:true})).entities||{});
+      await pause(200);
+    }
+    return out;
+  }catch(error){if(error.status!==429)throw error}
+  const rest=wanted.slice(start);
+  for(let i=0;i<rest.length;i+=6){
+    await Promise.all(rest.slice(i,i+6).map(async id=>{
+      try{
+        const e=(await getJSON('https://www.wikidata.org/wiki/Special:EntityData/'+id+'.json')).entities?.[id];
+        if(e)out[id]={id,claims:props.includes('claims')?e.claims:undefined,labels:e.labels?.en?{en:e.labels.en}:{}};
+      }catch(error){if(error.status!==404)throw error}
+    }));
+  }
+  return out;
+}
