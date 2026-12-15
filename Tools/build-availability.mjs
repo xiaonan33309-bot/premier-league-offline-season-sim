@@ -1,5 +1,5 @@
-// Real Serie A availability: who is injured or suspended right now.
-// Reads the public injury and suspension lists of SoccerNews, Sportsgambler and Fantacalcio
+// Real Premier League availability: who is injured or suspended right now.
+// Reads the public injury and suspension lists of SoccerNews and Sportsgambler
 // through PoliteClient (robots.txt, rate limit, no evasion), matches each name to the bundled
 // squads (Touchline/Resources/season.json) and writes Models/availability.json:
 //   {format:1, version:YYYYMMDDHH, generatedAt, players:{id:{status,until?,sources}}}
@@ -49,12 +49,12 @@ const strip=h=>h.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
 const isoDate=s=>{const m=String(s||'').match(/(\d{4})-(\d{2})-(\d{2})/);return m?m[0]:null};
 // Each reader returns [{name, club?, status:'out'|'suspended'|'doubtful', until?}].
 export const readers={
-  soccernews:{url:'https://www.soccernews.com/soccer-stats/serie-a/injuries-suspensions/',read:h=>
+  soccernews:{url:'https://www.soccernews.com/soccer-stats/premier-league/injuries-suspensions/',read:h=>
     [...h.matchAll(/<tr\s+data-player="([^"]+)"[^>]*data-club-name="([^"]*)"[^>]*data-status="([^"]*)"[^>]*>([\s\S]*?)<\/tr>/g)].map(m=>{
       const st=m[3].toLowerCase(),dates=[...m[4].matchAll(/datetime="([^"]+)"/g)].map(d=>isoDate(d[1]));
       return {name:m[1],club:clubOf(m[2]),status:/susp|ban/.test(st)?'suspended':/doubt|question|50|75|25/.test(st)?'doubtful':'out',until:dates.length>1?dates.at(-1):null};
     })},
-  sportsgambler:{url:'https://www.sportsgambler.com/injuries/football/italy-serie-a',read:h=>{
+  sportsgambler:{url:'https://www.sportsgambler.com/injuries/football/england-premier-league',read:h=>{
     const out=[];let club=null;
     // Team headings precede their rows; take the latest club name seen in a heading before each row.
     const parts=h.split(/(?=<div class="inj-row")|(?=<h[2-4][^>]*>)/);
@@ -63,16 +63,6 @@ export const readers={
       const name=part.match(/class="inj-player">([^<]+)</)?.[1];if(!name)continue;
       const type=part.match(/class="inj-type ([^"]+)"/)?.[1]??'';
       out.push({name,club,status:/susp|red|yellow/.test(type)?'suspended':/question|doubt/.test(type)?'doubtful':'out',until:isoDate(part.match(/class="inj-return[^"]*">([^<]*)</)?.[1])});
-    }
-    return out}},
-  fantacalcio:{url:'https://www.fantacalcio.it/indisponibili-serie-a',read:h=>{
-    // Each club is a card: <span class="team-name">, then an "Infortunati" link label, then
-    // "Squalificati" and "Diffidati" (one booking from a ban: still available) labels.
-    const out=[];let club=null,kind='out';
-    for(const m of h.matchAll(/<span class="team-name">([^<]+)<|<(?:strong|a) class="[^"]*\blabel\b[^"]*"[^>]*>([\s\S]*?)<\/(?:strong|a)>|<strong class="item-name">([^<]+)</g)){
-      if(m[1]){club=clubOf(m[1])??club;kind='out'}
-      else if(m[2]){const t=strip(m[2]);kind=/squalif/i.test(t)?'suspended':/diffid/i.test(t)?'warned':/dubbi/i.test(t)?'doubtful':'out'}
-      else if(m[3]&&kind!=='warned')out.push({name:m[3],club,status:kind});
     }
     return out}}
 };
@@ -98,8 +88,6 @@ if(import.meta.url===`file://${process.argv[1]}`){
     if(r.skipped||r.status!==200){report[key]={skipped:r.skipped??r.status};continue}
     const rows=read(r.text);lists[key]=rows;
     // Layout check for the log: the markup in front of the first listed name, and how many names the page holds.
-    if(key==='fantacalcio'){const h=r.text,i=h.indexOf('item-name');console.log('fantacalcio item-name count',(h.match(/item-name/g)||[]).length,'labels',(h.match(/class="label[^"]*">[^<]+/g)||[]).slice(0,8).join(' | '));
-      if(i>0)console.log('fantacalcio before first name:',h.slice(Math.max(0,i-1500),i+100).replace(/\s+/g,' '))}
     report[key]={rows:rows.length,matched:rows.filter(x=>match(x.name,x.club)).length,unmatched:rows.filter(x=>!match(x.name,x.club)).slice(0,12).map(x=>x.name+' / '+(x.club??'?'))};
   }
   const now=new Date(),today=now.toISOString().slice(0,10),players=combine(lists,today);

@@ -38,7 +38,7 @@ test('SQLite commits only at full time, is safe to retry and preserves both play
    const reserve=query('INSERT INTO match_drafts'),player=query('INSERT INTO player_reports'),finish=query('INSERT INTO simulations');
    const checkpoint=query('UPDATE match_drafts SET state=?1,saved_at=?2 WHERE'),pause=query('UPDATE match_drafts SET state=?1,saved_at=?2,paused_at');
    const resume=query('UPDATE match_drafts SET state=?1,saved_at=?2,kickoff'),discard=query('DELETE FROM match_drafts');
-   const id='26-CAG-MIL',end=JSON.stringify({fixture:id,phase:'final',start:12,elapsed:6800,score:[1,0]});
+   const id='26-ARS-MCI',end=JSON.stringify({fixture:id,phase:'final',start:12,elapsed:6800,score:[1,0]});
    a.prepare(reserve).run(id,12,100,'{"seed":24}');
    assert.throws(()=>b.prepare(reserve).run(id,13,100,'{"seed":25}'),/UNIQUE/);
    assert.equal(b.prepare('SELECT state FROM match_drafts').get().state,'{"seed":24}');
@@ -143,7 +143,7 @@ test('a real engine checkpoint resumes from SQLite, crosses kickoff asleep and c
 test('a paused simulation can be resumed long after the real kickoff',()=>{
  const db=new DatabaseSync(':memory:');initialize(db);
  try{
-   const id='26-JUV-UDI';
+   const id='26-LIV-TOT';
    db.prepare(query('INSERT INTO match_drafts')).run(id,12,100,'initial');
    db.prepare(query('UPDATE match_drafts SET state=?1,saved_at=?2,paused_at')).run('paused',40,id);
    assert.equal(db.prepare(query('UPDATE match_drafts SET state=?1,saved_at=?2,kickoff')).run('resumed',90000,100,id).changes,1);

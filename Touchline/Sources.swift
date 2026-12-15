@@ -37,7 +37,7 @@ struct HTTP {
     static func fetch(_ url: URL, token: String? = nil, head:Bool=false) async throws -> Response {
         var request=URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:head ? 8:25)
         if head {request.httpMethod="HEAD";request.setValue("no-cache",forHTTPHeaderField:"Cache-Control")}
-        request.setValue("TouchlineFootball/0.1 (iOS; Serie A)",forHTTPHeaderField:"User-Agent")
+        request.setValue("TouchlineFootball/0.1 (iOS; Premier League)",forHTTPHeaderField:"User-Agent")
         if let token {
             guard url.scheme=="https",url.host=="api.sportmonks.com" else {throw GameError.message("source")}
             request.setValue(token,forHTTPHeaderField:"Authorization")
@@ -62,7 +62,7 @@ struct HTTP {
         var headersURL=URLComponents(string:"https://raw.githubusercontent.com/openfootball/football.json/master/README.md")!
         headersURL.queryItems=[URLQueryItem(name:"clock",value:UUID().uuidString)]
         if let response=try? await fetch(headersURL.url!,head:true),let date=response.date{return date}
-        for host in ["it.wikipedia.org", "en.wikipedia.org"] {
+        for host in ["en.wikipedia.org", "www.wikidata.org"] {
             let nonce = UUID().uuidString
             var url = URLComponents(string: "https://" + host + "/w/api.php")!
             url.queryItems = ["action":"query", "format":"json", "curtimestamp":"1", "requestid":nonce]
@@ -77,30 +77,31 @@ struct HTTP {
     static func fixtures() async throws -> Payload {
         try await fetch(URL(string:"https://raw.githubusercontent.com/openfootball/football.json/master/2026-27/en.1.json")!).json()
     }
+    /// The English season article: the results grid, "Top scorers" and (once editors add
+    /// it) "Top assists".
     static func calendar() async throws -> (Payload,Date?) {
-        try await wikipediaSeason(language:"it",title:"Serie A 2026-2027")
+        try await wikipediaSeason(language:"en",title:"2026–27 Premier League")
     }
     static func assistLeaders() async throws -> Payload {
-        let page=try await wikipediaSeason(language:"hu",title:"2026–2027-es olasz labdarúgó-bajnokság (első osztály)")
-        return page.0
+        try await calendar().0
     }
     static func bookings(_ titles: [String]) async throws -> Payload {
         let page = try await wikipediaSeason(language:"en",title:titles.joined(separator:"|"))
         return page.0
     }
     static func clubMatchReports(_ titles:[String]) async throws -> Payload {
-        let names=Set(titles.filter { $0.hasSuffix(" 2026-2027") && !$0.contains("|") })
+        let names=Set(titles.filter { $0.hasPrefix("2026–27 ") && $0.hasSuffix(" season") && !$0.contains("|") })
         guard !names.isEmpty,names.count<=20 else { throw GameError.message("source") }
-        return try await wikipediaSeason(language:"it",title:names.sorted().joined(separator:"|")).0
+        return try await wikipediaSeason(language:"en",title:names.sorted().joined(separator:"|")).0
     }
-    /// Wikidata items of it.wikipedia articles (players the club season pages list but the
+    /// Wikidata items of en.wikipedia articles (players the club season pages list but the
     /// open squad file misses), by the article title as linked, redirects followed.
     static func wikiItems(_ titles:[String]) async throws -> [String:String] {
         var out:[String:String]=[:]
         let wanted=Array(Set(titles.filter{!$0.isEmpty && !$0.contains("|")})).sorted()
         for start in stride(from:0,to:wanted.count,by:50) {
             let group=Array(wanted[start..<min(start+50,wanted.count)])
-            var c=URLComponents(string:"https://it.wikipedia.org/w/api.php")!
+            var c=URLComponents(string:"https://en.wikipedia.org/w/api.php")!
             c.queryItems=["action":"query","titles":group.joined(separator:"|"),"prop":"pageprops","ppprop":"wikibase_item",
                           "redirects":"1","formatversion":"2","format":"json"].map{URLQueryItem(name:$0.key,value:$0.value)}
             let value=try await fetch(c.url!).json()
@@ -275,7 +276,7 @@ struct FootballSource {
         return (data,date)
     }
     func season() async throws -> (Int,Date?) {
-        let (doc,clock)=try await item("leagues/384",include:"seasons")
+        let (doc,clock)=try await item("leagues/8",include:"seasons")
         let seasons=doc["seasons"] as? [Payload] ?? []
         guard let current=seasons.first(where: { item in
             let name=item["name"] as? String ?? ""

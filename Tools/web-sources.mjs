@@ -74,24 +74,13 @@ export class PoliteClient{
 }
 
 // Candidate pages for each site: one league-wide statistics page where the site
-// has one, otherwise a single player page (Lautaro Martínez) as a sample.
+// has one, otherwise the site's front page.
 export const probes={
-  // Injury and suspension lists (2026-12-13 round): real availability for every match.
-  fc_indisponibili:['https://www.fantacalcio.it/indisponibili-serie-a'],fc_cartella:['https://www.fantacalcio.it/cartella-medica'],
-  sportsgambler:['https://www.sportsgambler.com/injuries/football/italy-serie-a'],soccernews:['https://www.soccernews.com/soccer-stats/serie-a/injuries-suspensions/'],
-  sosfanta_tab:['https://www.sosfanta.com/indisponibili-e-squalificati/tabella-indisponibili-seriea-fantacalcio-asta-infortunati-tempi-recupero-squalificati-diffidati/'],
-  calciodangolo:['https://calciodangolo.com/indisponibili-serie-a-infortunati-squalificati-aggiornato/'],starting11:['https://starting11.com/injuries/serie-a'],
-  fc_probabili:['https://www.fantacalcio.it/probabili-formazioni-serie-a'],
-  // Fan, fantasy and club-community sites (2026-12-09 round): ratings, pagelle, player data.
-  fantamaster:['https://www.fantamaster.it/statistiche-fantacalcio/'],fantacalciopedia:['https://www.fantacalciopedia.com/lista-calciatori-serie-a/'],
-  sosfanta:['https://www.sosfanta.com/'],fantacalcio_voti:['https://www.fantacalcio.it/voti-fantacalcio-serie-a'],
-  calciomercato:['https://www.calciomercato.com/pagelle'],tmw:['https://www.tuttomercatoweb.com/serie-a/'],
-  footballitalia:['https://football-italia.net/'],forzaitalian:['https://forzaitalianfootball.com/'],
-  sempremilan:['https://sempremilan.com/'],pianetamilan:['https://www.pianetamilan.it/'],fcinter1908:['https://www.fcinter1908.it/'],fcinternews:['https://www.fcinternews.it/'],
-  juvefc:['https://www.juvefc.com/'],juventusnews24:['https://www.juventusnews24.com/'],spazionapoli:['https://www.spazionapoli.it/'],tuttonapoli:['https://www.tuttonapoli.net/'],
-  forzaroma:['https://www.forzaroma.info/'],laziopress:['https://www.laziopress.it/'],violanews:['https://www.violanews.com/'],tuttoatalanta:['https://www.tuttoatalanta.com/'],
-  gazzetta_pagelle:['https://www.gazzetta.it/calcio/serie-a/pagelle/'],cds_pagelle:['https://www.corrieredellosport.it/calcio/serie-a/pagelle'],
-  reddit:['https://www.reddit.com/r/SerieA/','https://www.reddit.com/r/footballmanagergames/'],
+  // Injury and suspension lists: real availability for every match.
+  sportsgambler:['https://www.sportsgambler.com/injuries/football/england-premier-league'],soccernews:['https://www.soccernews.com/soccer-stats/premier-league/injuries-suspensions/'],
+  starting11:['https://starting11.com/injuries/premier-league'],premierinjuries:['https://www.premierinjuries.com/injury-table.php'],
+  // Fan and community sites.
+  reddit:['https://www.reddit.com/r/PremierLeague/','https://www.reddit.com/r/footballmanagergames/'],
   // Football Manager forums and data-sharing communities.
   si_forum:['https://community.sports-interactive.com/forums/'],passion4fm:['https://www.passion4fm.com/'],fmbase_forum:['https://www.fm-base.co.uk/'],
   fmscout_forum:['https://www.fmscout.com/forum/'],fmblog:['https://www.footballmanagerblog.org/'],steam_fm:['https://steamcommunity.com/app/3551340/workshop/'],
@@ -123,10 +112,9 @@ function shape(o,path='',depth=0,out=[]){
 const textCells=row=>[...row.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(m=>m[1].replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim());
 if(import.meta.url===`file://${process.argv[1]}`&&process.argv.includes('--inspect')){
   const client=new PoliteClient({minDelay:4000});
-  // Fantacalcio match marks (voti) per round, FantaMaster statistics, FM Base.
-  // Injury and suspension lists, and predicted line-ups (2026-12-13).
-  for(const url of ['https://www.fantacalcio.it/indisponibili-serie-a','https://www.sportsgambler.com/injuries/football/italy-serie-a',
-    'https://www.soccernews.com/soccer-stats/serie-a/injuries-suspensions/','https://www.fantacalcio.it/probabili-formazioni-serie-a']){
+    // Injury and suspension lists, and predicted line-ups (2026-12-13).
+  for(const url of ['https://www.sportsgambler.com/injuries/football/england-premier-league',
+    'https://www.soccernews.com/soccer-stats/premier-league/injuries-suspensions/']){
     const r=await client.get(url);if(r.skipped){console.log('SKIP',r.skipped,url);continue}
     const h=r.text;console.log('\n=== ',url,r.status,h.length);
     const tables=[...h.matchAll(/<table[\s\S]*?<\/table>/gi)].map(m=>m[0]);
@@ -137,6 +125,6 @@ if(import.meta.url===`file://${process.argv[1]}`&&process.argv.includes('--inspe
     const links=[...new Set([...h.matchAll(/href="([^"#]+)"/g)].map(m=>m[1]).filter(l=>/giocator|player|calciator|voti|statist|database|squadr|team/i.test(l)))].slice(0,40);
     console.log('links:',links.join(' '));
     // A sample of the page text around a player name.
-    const i=h.search(/Lautaro|Martinez|Thuram|Leao/);if(i>0)console.log('around:',h.slice(Math.max(0,i-600),i+600).replace(/\s+/g,' '));
+    const i=h.search(/Saka|Haaland|Salah|Palmer/);if(i>0)console.log('around:',h.slice(Math.max(0,i-600),i+600).replace(/\s+/g,' '));
   }
 }

@@ -5,13 +5,13 @@
  "path": "Models/policy-15.json",
  "sha256": "f8b8f30ccfdef223bf41c1c09b2ce71870ba3c886fc25c827f43d0566adaa101",
  "players": {
-  "version": 20261214,
+  "version": 20261215,
   "path": "Models/player-ratings.json",
-  "sha256": "872afc5d2ca5f7365f8f7daab24653070a4e98972589024c653bb98332fdf79b"
+  "sha256": "5c35b423be753af8b252e51d7ecf962b7912ee6f113e7e6b97b5672b14828666"
  },
  "availability": {
-  "version": 2026121512,
+  "version": 2026121516,
   "path": "Models/availability.json",
-  "sha256": "6354a3467346f559dcbb3437cbfbc5c6ec73e07daf6bf3e5bc5a9799aa604e8a"
+  "sha256": "70b0ff9289f711282b2b16169b1fafd9d72e8e0c99841c5a22bd6f6648ca7865"
  }
 }

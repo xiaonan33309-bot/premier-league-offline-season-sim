@@ -463,7 +463,7 @@ struct PublicMatchReport: Codable {
     let revision: Int
     let article: String
     let officialURL: URL?
-    var sourceURL: URL? { URL(string:"https://it.wikipedia.org/w/index.php?oldid=\(revision)") }
+    var sourceURL: URL? { URL(string:"https://en.wikipedia.org/w/index.php?oldid=\(revision)") }
 }
 struct PublicGoal: Codable, Identifiable {
     let club,player,kind: String

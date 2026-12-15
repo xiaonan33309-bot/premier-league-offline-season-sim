@@ -1,9 +1,9 @@
 // Gather player evidence from public football websites and reduce it to
 // Touchline's own numbers (Tools/web-sources.mjs enforces robots.txt, rate
 // limits and no evasion). Sources answered and readable from GitHub Actions:
-//   * FotMob player pages (Serie A season statistics, detailed position, height,
+//   * FotMob player pages (Premier League season statistics, detailed position, height,
 //     market value);
-//   * Yahoo Sports Serie A individual statistics (qualified leaders).
+//   * Yahoo Sports Premier League individual statistics (qualified leaders).
 // Nothing a site published is stored as such. For each concept (shots, tackles,
 // aerial duels, ...) the per-90 rates of every source that has it are averaged,
 // then turned into a z-score among players of the same line (GK/DF/MF/FW); counts
@@ -17,8 +17,7 @@ import {PoliteClient} from './web-sources.mjs';
 const root=new URL('../',import.meta.url),res=f=>JSON.parse(fs.readFileSync(new URL('Touchline/Resources/'+f,root)));
 const nextData=html=>{const m=html?.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);try{return m?JSON.parse(m[1]):null}catch{return null}};
 export const plain=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/ø/g,'o').replace(/ł/g,'l').replace(/ı/g,'i').replace(/đ/g,'d').replace(/æ/g,'ae').replace(/ß/g,'ss').replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim();
-const clubAliases={'milano fc':'INT','lombardia fc':'MIL','bergamo calcio':'ATA','ssc napoli':'NAP','ss lazio':'LAZ',internazionale:'INT',inter:'INT',milan:'MIL','ac milan':'MIL',juventus:'JUV',napoli:'NAP',roma:'ROM','as roma':'ROM',atalanta:'ATA',bologna:'BOL',cagliari:'CAG',como:'COM',fiorentina:'FIO',frosinone:'FRO',genoa:'GEN',lazio:'LAZ',lecce:'LEC',monza:'MON',parma:'PAR',sassuolo:'SAS',torino:'TOR',udinese:'UDI',venezia:'VEN',
-  int:'INT',mil:'MIL',juv:'JUV',nap:'NAP',rom:'ROM',ata:'ATA',bol:'BOL',cag:'CAG',com:'COM',fio:'FIO',fro:'FRO',gen:'GEN',laz:'LAZ',lec:'LEC',mon:'MON',par:'PAR',sas:'SAS',tor:'TOR',udi:'UDI',ven:'VEN'};
+const clubAliases={'arsenal':'ARS','arsenal fc':'ARS','aston villa':'AVL','villa':'AVL','bournemouth':'BOU','afc bournemouth':'BOU','brentford':'BRE','brighton':'BHA','brighton hove albion':'BHA','brighton and hove albion':'BHA','chelsea':'CHE','coventry':'COV','coventry city':'COV','crystal palace':'CRY','palace':'CRY','everton':'EVE','fulham':'FUL','hull':'HUL','hull city':'HUL','ipswich':'IPS','ipswich town':'IPS','leeds':'LEE','leeds united':'LEE','liverpool':'LIV','manchester city':'MCI','man city':'MCI','manchester united':'MUN','man united':'MUN','man utd':'MUN','newcastle':'NEW','newcastle united':'NEW','nottingham forest':'NFO','nottm forest':'NFO','forest':'NFO','sunderland':'SUN','tottenham':'TOT','tottenham hotspur':'TOT','spurs':'TOT',ars:'ARS',avl:'AVL',bou:'BOU',bre:'BRE',bha:'BHA',che:'CHE',cov:'COV',cry:'CRY',eve:'EVE',ful:'FUL',hul:'HUL',ips:'IPS',lee:'LEE',liv:'LIV',mci:'MCI',mun:'MUN',new:'NEW',nfo:'NFO',sun:'SUN',tot:'TOT',not:'NFO',bri:'BHA',mnc:'MCI',mnu:'MUN'};
 export const clubOf=name=>clubAliases[plain(name)]??clubAliases[plain(name).split(' ').find(w=>clubAliases[w])]??null;
 
 // Detailed positions as FotMob labels them -> Touchline slot codes.
@@ -51,7 +50,7 @@ const concepts={
 };
 
 async function fotmob(client,log){
-  const league=nextData((await client.get('https://www.fotmob.com/leagues/55/stats/serie')).text);
+  const league=nextData((await client.get('https://www.fotmob.com/leagues/47/stats/premier-league')).text);
   const teams=league?.props?.pageProps?.table?.[0]?.data?.table?.all||[];
   log('fotmob teams',teams.length);
   const out=[],seen=new Set();
@@ -67,10 +66,10 @@ async function fotmob(client,log){
       if(!d||d.isCoach)continue;
       const info=Object.fromEntries((d.playerInformation||[]).map(x=>[x.translationKey,x.value]));
       const current=d.statSeasons?.[0]?.tournaments?.[0];
-      const league=(d.mainLeague?.leagueId===55?d.mainLeague.stats:[])||[];
+      const league=(d.mainLeague?.leagueId===47?d.mainLeague.stats:[])||[];
       const count=id=>league.find(x=>x.localizedTitleId===id)?.value;
       const rates={};
-      if(current?.tournamentId===55)for(const group of d.firstSeasonStats?.statsSection?.items||[])for(const it of group.items||[]){
+      if(current?.tournamentId===47)for(const group of d.firstSeasonStats?.statsSection?.items||[])for(const it of group.items||[]){
         const v=it.statFormat==='percent'?Number(it.statValue):it.per90;
         if(Number.isFinite(v))rates[it.localizedTitleId]=v;
       }
@@ -94,7 +93,7 @@ const entities=t=>t.replace(/&#x([0-9a-f]+);/gi,(_,h)=>String.fromCodePoint(pars
   .replace(/&amp;/g,'&').replace(/&apos;|&#39;/g,"'").replace(/&quot;/g,'"').replace(/&nbsp;/g,' ');
 const cells=row=>[...row.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(m=>entities(m[1].replace(/<[^>]+>/g,' ')).replace(/\s+/g,' ').trim());
 async function yahoo(client,log){
-  const r=await client.get('https://sports.yahoo.com/soccer/serie-a/stats/individual/');
+  const r=await client.get('https://sports.yahoo.com/soccer/premier-league/stats/individual/');
   if(r.skipped){log('yahoo',r.skipped);return []}
   const rows=(r.text.split(/<table/i)[1]||'').split(/<tr/i).slice(1),head=cells(rows[0]||'');
   const out=[];
@@ -114,6 +113,7 @@ async function yahoo(client,log){
 // goals, assists, cards) and the official game prices (a market-value proxy).
 // Names are surnames, so rows match within the club.
 const num=x=>{const n=Number(String(x??'').replace(',','.'));return Number.isFinite(n)?n:null};
+// Fantacalcio (Serie A only) is kept for reference but not read for the Premier League.
 async function fantacalcio(client,log){
   const out=new Map();
   const table=async(url,read)=>{
@@ -178,12 +178,12 @@ async function fantavoti(client,log,league){
   return [...out.values()];
 }
 
-// EA SPORTS FC ratings, one page per Serie A club (the team filter of the public
+// EA SPORTS FC ratings, one page per Premier League club (the team filter of the public
 // ratings page).
 async function ea(client,log){
   const base='https://www.ea.com/games/ea-sports-fc/ratings';
   const first=await client.get(base);if(first.skipped){log('ea',first.skipped);return []}
-  const group=(nextData(first.text)?.props?.pageProps?.auxData?.defaultLocaleFilters?.teamGroups||[]).find(g=>/serie a/i.test(g.label));
+  const group=(nextData(first.text)?.props?.pageProps?.auxData?.defaultLocaleFilters?.teamGroups||[]).find(g=>/premier league/i.test(g.label));
   const out=[];
   for(const team of group?.teams||[]){
     const club=clubOf(team.label);if(!club){log('ea unknown club',team.label);continue}
@@ -302,7 +302,7 @@ export function reduceEvidence(rows,players,births){
 // check the readers below against what the sites publish today.
 if(import.meta.url===`file://${process.argv[1]}`&&process.argv.includes('--shape')){
   const client=new PoliteClient({minDelay:3000});
-  const league=nextData((await client.get('https://www.fotmob.com/leagues/55/stats/serie')).text);
+  const league=nextData((await client.get('https://www.fotmob.com/leagues/47/stats/premier-league')).text);
   const team=league?.props?.pageProps?.table?.[0]?.data?.table?.all?.[0];
   const squad=team&&await client.get('https://www.fotmob.com'+team.pageUrl.replace('/overview/','/squad/'));
   for(const link of [...new Set(squad?.text?.match(/\/players\/\d+\/[a-z0-9-]+/g)||[])].slice(0,2)){
@@ -313,7 +313,7 @@ if(import.meta.url===`file://${process.argv[1]}`&&process.argv.includes('--shape
     console.log(' birthDate',JSON.stringify(d?.birthDate),'primaryTeam',JSON.stringify(d?.primaryTeam)?.slice(0,200));
   }
   const first=await client.get('https://www.ea.com/games/ea-sports-fc/ratings');
-  const group=(nextData(first.text)?.props?.pageProps?.auxData?.defaultLocaleFilters?.teamGroups||[]).find(g=>/serie a/i.test(g.label));
+  const group=(nextData(first.text)?.props?.pageProps?.auxData?.defaultLocaleFilters?.teamGroups||[]).find(g=>/premier league/i.test(g.label));
   const r=group?.teams?.[0]&&await client.get('https://www.ea.com/games/ea-sports-fc/ratings?team='+group.teams[0].id);
   for(const it of (r&&nextData(r.text)?.props?.pageProps?.ratingDetails?.items||[]).slice(0,2)){
     const {stats,...rest}=it;console.log('ea item',JSON.stringify(rest).slice(0,1500));
@@ -326,7 +326,7 @@ if(import.meta.url===`file://${process.argv[1]}`){
   const client=new PoliteClient({minDelay:3500,log});
   const season=res('season.json'),births=res('player-birthdates.json');
   const limit=Number(process.argv.find(a=>a.startsWith('--limit='))?.slice(8))||Infinity;
-  const rows=[...(await yahoo(client,log)),...(await fantacalcio(client,log)),...(await fantavoti(client,log,season)),...(await ea(client,log)),...(await fotmob(client,log)).slice(0,limit)];
+  const rows=[...(await yahoo(client,log)),...(await ea(client,log)),...(await fotmob(client,log)).slice(0,limit)];
   const keys=new Set(rows.filter(r=>r.source==='fotmob').flatMap(r=>Object.keys(r.rates)));
   log('fotmob rows',rows.filter(r=>r.source==='fotmob').length,'stat keys:',[...keys].sort().join(' '));
   const unmatched=rows.filter(r=>!matchRow(r,new Map(Object.entries(Object.groupBy(season.players,p=>p.club))),births));

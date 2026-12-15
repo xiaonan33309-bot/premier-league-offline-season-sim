@@ -1122,7 +1122,7 @@ function make(input){
   if(!input.verified||!Array.isArray(players)||players.length!==2||!players.every(list=>list.length>=11))throw Error('coverage');
   if(input.dataMode==='open'||input.dataMode==='mixed'){
     const published=Date.parse(input.rosterAsOf)/1000;
-    const valid=p=>p.source?.includes('2026-2027')&&/^\d+$/.test(p.revision||'')&&p.availability==='unknown'&&p.statsCovered===false;
+    const valid=p=>/^2026–27 .+ season$/.test(p.source||'')&&/^\d+$/.test(p.revision||'')&&p.availability==='unknown'&&p.statsCovered===false;
     const paid=p=>input.dataMode==='mixed'&&p.statsCovered===true&&p.availability!=='unknown'&&
       Number.isInteger(p.providerID)&&Number.isFinite(p.availabilityUpdatedAt)&&p.availabilityUpdatedAt<=now;
     if(!Number.isFinite(published)||!Number.isFinite(input.verifiedAt)||published>input.verifiedAt||

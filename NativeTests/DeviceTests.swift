@@ -72,7 +72,7 @@ final class DeviceTests:XCTestCase {
 
     func testSeasonStatLeadersCountCleanSheetsAndLetSimulationsReplaceRealReports() throws {
         func row(_ id:String,_ role:String,_ stats:[String:Double],started:Bool=true) throws -> ReportPlayer {
-            let json:[String:Any]=["id":id,"en":id,"club":"MIL","role":role,"stats":stats,"started":started,"appeared":true]
+            let json:[String:Any]=["id":id,"en":id,"club":"ARS","role":role,"stats":stats,"started":started,"appeared":true]
             return try JSONDecoder().decode(ReportPlayer.self,from:JSONSerialization.data(withJSONObject:json))
         }
         let real=[(fixture:"A",row:try row("gk","GK",["minutes":90,"conceded":0])),
@@ -102,7 +102,7 @@ final class DeviceTests:XCTestCase {
     @MainActor func testRealReportEventRowsKeepSourceNamesAndAddedTime() throws {
         let raw=Data(try Runtime.resource("season","json").utf8)
         let season=try JSONDecoder().decode(Season.self,from:raw)
-        let player=try XCTUnwrap(season.players.first{$0.club=="MIL" && $0.zh != nil})
+        let player=try XCTUnwrap(season.players.first{$0.club=="ARS" && $0.zh != nil})
         let scorer=RealReportEventRow(player:player,sourceName:"Source spelling",language:.zh,minute:45,added:2,detail:"")
         XCTAssertEqual(scorer.displayName,player.name(.zh))
         XCTAssertEqual(scorer.stamp,"45+2′")
@@ -116,7 +116,7 @@ final class DeviceTests:XCTestCase {
         defer { try? FileManager.default.removeItem(at: url) }
         let store = LeagueStore(databaseURL: url)
         store.boot()
-        let fixture = try XCTUnwrap(store.fixture("26-CAG-MIL"))
+        let fixture = try XCTUnwrap(store.fixture("26-ARS-COV"))
         let score = try XCTUnwrap(fixture.score)
         let goal = PublicGoal(club: fixture.away, player: "Source scorer", kind: "ownGoal", playerID: nil, minute: 45, added: 6)
         store.book?.publicReports?[fixture.id] = PublicMatchReport(score: score, events: [goal], revision: 1, article: "", officialURL: nil)
@@ -155,7 +155,7 @@ final class DeviceTests:XCTestCase {
         let db=try Database(url:url)
         let store=LeagueStore(databaseURL:url)
         store.boot()
-        let fixture=try XCTUnwrap(store.fixture("26-CAG-MIL"))
+        let fixture=try XCTUnwrap(store.fixture("26-ARS-COV"))
         let goal=try XCTUnwrap(store.publicReport(fixture)?.events.first)
         let scorer=try XCTUnwrap(store.book?.players.first{$0.id==goal.playerID})
         let fromOpen=store.playerMatchHistory(scorer,simulated:false).filter{$0.id==fixture.id}
@@ -180,7 +180,7 @@ final class DeviceTests:XCTestCase {
 
     @MainActor func testSeasonUpgradeRestoresBothLeaderboardsAndProjectsEachResultOnce() throws {
         var old=try JSONDecoder().decode(Season.self,from:Data(Runtime.resource("season","json").utf8))
-        let fixtureIndex=try XCTUnwrap(old.fixtures.firstIndex{$0.id=="26-LEC-ATA"})
+        let fixtureIndex=try XCTUnwrap(old.fixtures.firstIndex{$0.id=="26-LEE-COV"})
         let fixture=old.fixtures[fixtureIndex]
         old.leaderboards=nil
         old.publicReports=nil
@@ -190,20 +190,20 @@ final class DeviceTests:XCTestCase {
         let db=try Database(url:url);try db.set("season-v1",old)
         let store=LeagueStore(databaseURL:url);store.boot()
         XCTAssertEqual(store.fixture(fixture.id)?.score,fixture.score)
-        let imported=try XCTUnwrap(store.publicReport("26-CAG-MIL"))
+        let imported=try XCTUnwrap(store.publicReport("26-ARS-COV"))
         XCTAssertEqual(imported.events.first?.minute,8)
         XCTAssertEqual(imported.events.first?.playerID,"Q18962")
-        XCTAssertEqual(imported.sourceURL?.host,"it.wikipedia.org")
+        XCTAssertEqual(imported.sourceURL?.host,"en.wikipedia.org")
         let migrated:Season?=try db.get("season-v1")
-        XCTAssertEqual(migrated?.publicReports?["26-CAG-MIL"]?.revision,imported.revision)
-        var corrected=try XCTUnwrap(store.fixture("26-CAG-MIL"))
+        XCTAssertEqual(migrated?.publicReports?["26-ARS-COV"]?.revision,imported.revision)
+        var corrected=try XCTUnwrap(store.fixture("26-ARS-COV"))
         corrected.score=[1,1]
         XCTAssertNil(store.publicReport(corrected))
         let real=store.standings(false)
         XCTAssertEqual(store.standings(true).map(\.pts),real.map(\.pts))
         XCTAssertTrue(try db.saved().isEmpty)
         XCTAssertEqual(store.leaders(false,stat:"goals").first?.id,"Q24084301")
-        XCTAssertFalse(store.leaders(false,stat:"assists").isEmpty)
+        XCTAssertTrue(store.leaders(false,stat:"assists").isEmpty)
         XCTAssertEqual(store.leaders(true,stat:"goals").map(\.count),store.leaders(false,stat:"goals").map(\.count))
         let before=try XCTUnwrap(real.first{$0.club==fixture.home})
         store.saved=[SavedMatch(id:fixture.id,start:1,score:[3,0])]
@@ -378,7 +378,7 @@ final class DeviceTests:XCTestCase {
 
     @MainActor func testUseExistingDataStartsAndResumesWithoutAFootballAccount() async throws {
         let season = try JSONDecoder().decode(Season.self, from: Data(Runtime.resource("season", "json").utf8))
-        let fixture = try XCTUnwrap(season.fixtures.first { $0.id == "26-JUV-UDI" })
+        let fixture = try XCTUnwrap(season.fixtures.first { $0.id == "26-CHE-EVE" })
         let reference = Date(timeIntervalSince1970: try XCTUnwrap(fixture.kickoff) - 3_600)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".sqlite")
         defer { try? FileManager.default.removeItem(at: url) }
@@ -472,7 +472,7 @@ final class DeviceTests:XCTestCase {
 
     @MainActor func testUpdatedKickoffKeepsTheFixturePlayableAndSpendsOneAttempt() async throws {
         let season = try JSONDecoder().decode(Season.self, from: Data(Runtime.resource("season", "json").utf8))
-        let fixture = try XCTUnwrap(season.fixtures.first { $0.id == "26-JUV-UDI" })
+        let fixture = try XCTUnwrap(season.fixtures.first { $0.id == "26-CHE-EVE" })
         let home = try XCTUnwrap(season.clubs.first { $0.id == fixture.home })
         let away = try XCTUnwrap(season.clubs.first { $0.id == fixture.away })
         let reference = Date(timeIntervalSince1970: try XCTUnwrap(fixture.kickoff) - 1_800)
@@ -486,7 +486,7 @@ final class DeviceTests:XCTestCase {
         sources.token = { nil }
         sources.clock = { reference }
         sources.fixtures = {
-            ["name":"Italian Serie A 2026/27","matches":[["team1":home.en,"team2":away.en,"date":"2026-12-10","time":"18:00"]]]
+            ["name":"English Premier League 2026/27","matches":[["team1":home.en,"team2":away.en,"date":"2026-12-10","time":"18:00"]]]
         }
         sources.calendar = { XCTFail("Single-channel update called another fixture source"); throw GameError.message("source") }
         sources.manifest = { XCTFail("A fixture update downloaded player data"); throw GameError.message("source") }
@@ -507,7 +507,7 @@ final class DeviceTests:XCTestCase {
 
     @MainActor func testUnavailableOptionalProviderFallsBackToTheSavedOpenRoster() async throws {
         var season = try JSONDecoder().decode(Season.self, from: Data(Runtime.resource("season", "json").utf8))
-        let index = try XCTUnwrap(season.fixtures.firstIndex { $0.id == "26-JUV-UDI" })
+        let index = try XCTUnwrap(season.fixtures.firstIndex { $0.id == "26-CHE-EVE" })
         season.fixtures[index].providerID = 101
         season.fixtures[index].seasonID = 2026
         season.fixtures[index].homeID = 201
@@ -587,7 +587,7 @@ final class DeviceTests:XCTestCase {
         XCTAssertEqual(player.name(.en), "Koni De Winter")
         XCTAssertTrue(player.matchesName("德温特"))
 
-        let report = #"{"id":"Q20994068","en":"Pervis Estupiñán","club":"MIL","role":"DF","stats":{}}"#
+        let report = #"{"id":"Q20994068","en":"Pervis Estupiñán","club":"ARS","role":"DF","stats":{}}"#
         let row = try JSONDecoder().decode(ReportPlayer.self, from: Data(report.utf8))
         XCTAssertEqual(row.name(.zh), "佩尔维斯·埃斯图皮尼安")
         XCTAssertEqual(row.name(.ja), "Pervis Estupiñán")
@@ -741,7 +741,7 @@ final class DeviceTests:XCTestCase {
     func testPlayerEvidenceAndUnknownLegacyValuesSurviveDatabaseReopen() throws {
         let url=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString+".sqlite")
         defer {try? FileManager.default.removeItem(at:url)}
-        let old=#"{"id":"p","club":"INT","role":"FW","en":"Player","availability":"unknown","stats":{}}"#
+        let old=#"{"id":"p","club":"MCI","role":"FW","en":"Player","availability":"unknown","stats":{}}"#
         var player=try JSONDecoder().decode(Player.self,from:Data(old.utf8))
         XCTAssertNil(player.profile)
         XCTAssertNil(player.providerNationality)
@@ -860,14 +860,14 @@ final class DeviceTests:XCTestCase {
         let stored=try XCTUnwrap(Database(url:url).get("season-v1",as:Season.self))
         let savedBastoni=try XCTUnwrap(stored.players.first{$0.id==bastoni.id})
         XCTAssertEqual(savedBastoni.positionEvidence?.first{$0.slot=="CB"}?.en,"Centre-back")
-        let f:Payload=["home":"MIL","away":"INT","status":"scheduled","kickoff":100000.0]
+        let f:Payload=["home":"ARS","away":"MCI","status":"scheduled","kickoff":100000.0]
         let early:String=try vm.call("Device","eligible",[f,13600.0,false])
         let after:String=try vm.call("Device","eligible",[f,200000.0,false])
         let used:String=try vm.call("Device","eligible",[f,13600.0,true])
         XCTAssertEqual(early,"open");XCTAssertEqual(after,"open");XCTAssertEqual(used,"used")
         // The dynamic ratings load with the runtime and forecast every fixture.
         XCTAssertEqual(store.outlook?.table.count,20)
-        let forecast=try XCTUnwrap(store.forecast("26-INT-VEN"))
+        let forecast=try XCTUnwrap(store.forecast("26-MCI-HUL"))
         XCTAssertEqual(forecast.probs.reduce(0,+),1,accuracy:0.002)
         XCTAssertGreaterThan(forecast.probs[0],forecast.probs[2])
     }
@@ -915,7 +915,7 @@ final class DeviceTests:XCTestCase {
         XCTAssertThrowsError(try reopened.reserve("fixture",at:14,kickoff:100,state:"other seed"))
         XCTAssertEqual(try reopened.state("fixture"),"frozen")
         XCTAssertTrue(try reopened.saved().isEmpty)
-        let p=ReportPlayer(id:"q",en:"A",club:"MIL",role:"FW",zh:nil,ja:nil,number:9,stats:["goals":2])
+        let p=ReportPlayer(id:"q",en:"A",club:"ARS",role:"FW",zh:nil,ja:nil,number:9,stats:["goals":2])
         try db.realReport("fixture",[p])
         let final=#"{"fixture":"fixture","phase":"final","start":12,"elapsed":6500,"score":[1,0]}"#
         try db.interrupt("fixture",at:18,state:"minute one")
@@ -924,7 +924,7 @@ final class DeviceTests:XCTestCase {
         try db.resume("fixture",at:150,kickoff:100,state:"resumed")
         XCTAssertEqual(try db.state("fixture"),"resumed")
         XCTAssertFalse(try db.finish("fixture",at:6511,state:final,score:[1,0],report:[p]))
-        let simulated=ReportPlayer(id:"q",en:"A",club:"MIL",role:"FW",zh:nil,ja:nil,number:9,stats:["goals":1,"injuries":1,"injuryWithdrawals":1])
+        let simulated=ReportPlayer(id:"q",en:"A",club:"ARS",role:"FW",zh:nil,ja:nil,number:9,stats:["goals":1,"injuries":1,"injuryWithdrawals":1])
         XCTAssertTrue(try db.finish("fixture",at:6512,state:final,score:[1,0],report:[simulated]))
         XCTAssertFalse(try db.finish("fixture",at:8000,state:final,score:[9,9],report:[]))
         XCTAssertEqual(try reopened.report("real","fixture").first?.stats["goals"],2)
@@ -1017,17 +1017,17 @@ extension DeviceTests {
         let store = LeagueStore(databaseURL: file)
         store.boot()
         let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-06T12:00:00Z")).timeIntervalSince1970
-        let matches = try XCTUnwrap(store.book?.fixtures.filter { $0.home == "MIL" || $0.away == "MIL" }.sorted { $0.round < $1.round })
+        let matches = try XCTUnwrap(store.book?.fixtures.filter { $0.home == "ARS" || $0.away == "ARS" }.sorted { $0.round < $1.round })
         var delayed = matches[0], first = matches[1], dateOnly = matches[2], started = matches[3], finished = matches[4]
         delayed.status = "scheduled"; delayed.kickoff = now + 86_400
         first.status = "scheduled"; first.kickoff = now + 3_600
         dateOnly.status = "unconfirmed"; dateOnly.day = "2026-12-06"; dateOnly.kickoff = nil
         started.status = "scheduled"; started.kickoff = now
         finished.status = "final"; finished.kickoff = now + 600
-        var other = try XCTUnwrap(store.book?.fixtures.first { $0.home != "MIL" && $0.away != "MIL" })
+        var other = try XCTUnwrap(store.book?.fixtures.first { $0.home != "ARS" && $0.away != "ARS" })
         other.status = "scheduled"; other.kickoff = now + 60
         store.book?.fixtures = [delayed, started, dateOnly, other, finished, first]
-        XCTAssertEqual(store.upcomingFixtures(for: "MIL", at: now).map(\.id), [first.id, dateOnly.id, delayed.id])
+        XCTAssertEqual(store.upcomingFixtures(for: "ARS", at: now).map(\.id), [first.id, dateOnly.id, delayed.id])
     }
 
     @MainActor func testNewsPreviewAndFullListShareAnEditionCacheThroughAnOfflineRefresh() async throws {
@@ -1114,17 +1114,17 @@ extension DeviceTests {
                            day: String(Date(timeIntervalSince1970: instant).ISO8601Format().prefix(10)),
                            round: 14, status: status, kickoff: instant, score: score)
         }
-        let target = fixture("target", "MIL", "PAR", days: 0, score: nil, status: "scheduled")
+        let target = fixture("target", "ARS", "NEW", days: 0, score: nil, status: "scheduled")
         let records = [
-            fixture("excluded-old", "MIL", "ROM", days: -9, score: [9, 0]),
-            fixture("1", "MIL", "TOR", days: -5, score: [1, 0]),
-            fixture("2", "PAR", "MIL", days: -4, score: [1, 2]),
-            fixture("3", "BOL", "MIL", days: -3, score: [1, 3]),
-            fixture("4", "MIL", "INT", days: -2, score: [0, 1]),
-            fixture("5", "LEC", "PAR", days: -1, score: [3, 0]),
-            fixture("6", "MIL", "UDI", days: -0.05, score: [2, 2]),
-            fixture("later-today", "MIL", "GEN", days: 0.05, score: [8, 8]),
-            fixture("unfinished", "MIL", "PAR", days: -0.02, score: [7, 7], status: "live"),
+            fixture("excluded-old", "ARS", "LIV", days: -9, score: [9, 0]),
+            fixture("1", "ARS", "TOT", days: -5, score: [1, 0]),
+            fixture("2", "NEW", "ARS", days: -4, score: [1, 2]),
+            fixture("3", "BHA", "ARS", days: -3, score: [1, 3]),
+            fixture("4", "ARS", "MCI", days: -2, score: [0, 1]),
+            fixture("5", "LEE", "NEW", days: -1, score: [3, 0]),
+            fixture("6", "ARS", "EVE", days: -0.05, score: [2, 2]),
+            fixture("later-today", "ARS", "FUL", days: 0.05, score: [8, 8]),
+            fixture("unfinished", "ARS", "NEW", days: -0.02, score: [7, 7], status: "live"),
             target
         ]
         let facts = MatchdayFact.comparison(for: target, fixtures: records, standings: [])
@@ -1250,13 +1250,13 @@ extension DeviceTests {
         try db.set("clock", [decemberFirst, uptime, Date().timeIntervalSince1970 - uptime])
         let milan = LeagueStore(databaseURL: file)
         milan.boot()
-        milan.clubID = "MIL"
+        milan.clubID = "ARS"
         milan.language = .zh
         XCTAssertEqual(milan.book?.fixtures.count, 380)
         let parma = try XCTUnwrap(milan.nextFixture)
-        XCTAssertEqual(parma.id, "26-MIL-PAR")
+        XCTAssertEqual(parma.id, "26-ARS-NEW")
         XCTAssertEqual(milan.gate(parma), "open")
-        XCTAssertEqual(milan.fixture("26-CAG-MIL")?.score, [0,1])
+        XCTAssertEqual(milan.fixture("26-ARS-COV")?.score, [0,1])
 
         let articles = try publishedHeadlines()
         // Old cache plus an offline refresh exercises the same feed fallback as the device.
@@ -1271,12 +1271,12 @@ extension DeviceTests {
         try db.set("clock", [sixHoursBefore, pregameUptime, Date().timeIntervalSince1970 - pregameUptime])
         let pregame = LeagueStore(databaseURL: file)
         pregame.boot()
-        pregame.clubID = "MIL"
+        pregame.clubID = "ARS"
         pregame.language = .zh
         XCTAssertEqual(pregame.book?.fixtures.count, 380)
         XCTAssertEqual(pregame.nextFixture?.id, parma.id)
         XCTAssertEqual(pregame.gate(parma), "open")
-        let selected = pregame.lineup("MIL", pregame.draft("MIL")).compactMap { $0 }
+        let selected = pregame.lineup("ARS", pregame.draft("ARS")).compactMap { $0 }
         let numberedStarters = pregame.book?.players.filter { selected.contains($0.id) && $0.number != nil } ?? []
         XCTAssertGreaterThanOrEqual(numberedStarters.count, 2)
         preferences.removeObject(forKey: "league-news-v1-" + Language.zh.rawValue)
@@ -1364,7 +1364,7 @@ extension DeviceTests {
     @MainActor func testStoreScreenCapturesUseActualMatchViews() async throws {
         let vm = try Runtime()
         var season = try JSONDecoder().decode(Season.self, from: Data(Runtime.resource("season", "json").utf8))
-        let index = try XCTUnwrap(season.fixtures.firstIndex { $0.home == "INT" && $0.away == "MIL" })
+        let index = try XCTUnwrap(season.fixtures.firstIndex { $0.home == "MCI" && $0.away == "ARS" })
         var fixture = season.fixtures[index]
         // Assign an exact kickoff to the bundled derby on its own matchday.
         let kickoff = try XCTUnwrap(ISO8601DateFormatter().date(from: fixture.day + "T14:00:00Z")).timeIntervalSince1970
@@ -1478,11 +1478,11 @@ extension DeviceTests {
         try database.set("clock", [decemberFirst.timeIntervalSince1970, uptime, Date().timeIntervalSince1970 - uptime])
         let store = LeagueStore(databaseURL: url)
         store.boot()
-        store.clubID = "MIL"
+        store.clubID = "ARS"
         store.language = .zh
-        let fixture = try XCTUnwrap(store.book?.fixtures.first { $0.home == "CAG" && $0.away == "MIL" })
+        let fixture = try XCTUnwrap(store.book?.fixtures.first { $0.home == "COV" && $0.away == "ARS" })
         XCTAssertEqual(fixture.score, [0, 1])
-        XCTAssertEqual(store.nextFixture?.away, "PAR")
+        XCTAssertEqual(store.nextFixture?.away, "NEW")
         let goal = try XCTUnwrap(store.publicReport(fixture.id)?.events.first)
         XCTAssertEqual(goal.playerID, "Q18962")
         XCTAssertEqual(goal.minute, 8)
@@ -1490,7 +1490,7 @@ extension DeviceTests {
         XCTAssertEqual(cards.map(\.minute), [12, 58, 90])
         XCTAssertEqual(cards.last?.added, 1)
         let phone = CGSize(width: 375, height: 812)
-        let club = try XCTUnwrap(store.club("MIL"))
+        let club = try XCTUnwrap(store.club("ARS"))
         let roster = (store.book?.players ?? []).filter { $0.club == club.id }
         XCTAssertGreaterThanOrEqual(roster.count, 11)
         let profile = try XCTUnwrap(roster.first { $0.id == "Q4201935" })

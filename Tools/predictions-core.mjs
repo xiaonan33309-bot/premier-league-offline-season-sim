@@ -1,6 +1,6 @@
 // Locked pre-match score predictions (Models/predictions.json).
 //
-// One minute before each real Serie A kickoff the forecast is written once and never
+// One minute before each real Premier League kickoff the forecast is written once and never
 // changed again, so every phone shows the same prediction and nobody can edit it after
 // the match has started. When the real result is known it is stored next to it.
 //
@@ -28,7 +28,7 @@ export function emptyFile(now){
 }
 export const iso=t=>new Date(t*1000).toISOString().replace(/\.\d{3}Z$/,'Z');
 
-/// Real schedule as the app sees it: OpenFootball scores plus the Italian Wikipedia calendar.
+/// Real schedule as the app sees it: OpenFootball scores plus the English Wikipedia results grid.
 export function realSchedule(season,doc,wiki,now){
   return F.openSchedule(season.clubs,season.fixtures,doc,wiki,now);
 }

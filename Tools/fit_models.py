@@ -1,4 +1,6 @@
-"""Fit the on-device Italian xG, expected-threat and team-strength priors. Requires numpy."""
+"""Fit the on-device xG and expected-threat priors (Wyscout Serie A 2017/18 events) and the
+Premier League team-strength priors (openfootball results). Requires numpy.
+  python Tools/fit_models.py --refresh-teams   refits only the team-strength priors."""
 from pathlib import Path
 import datetime as dt
 import hashlib
@@ -87,12 +89,12 @@ def outcome(l,m,rho):
     p=np.array([[math.exp(-l-m)*l**x*m**y/(math.factorial(x)*math.factorial(y)) for y in range(12)] for x in range(12)])
     p[0,0]*=1-l*m*rho;p[0,1]*=1+l*rho;p[1,0]*=1+m*rho;p[1,1]*=1-rho
     q=np.maximum(.00001,[np.tril(p,-1).sum(),np.trace(p),np.triu(p,1).sum()]);return q/q.sum()
-TEAM_FIT_END = dt.date(2026,11,30)  # Exclusive local fixture date in Italy.
+TEAM_FIT_END = dt.date(2026,12,15)  # Exclusive local fixture date in the UK.
 def team_models():
     games=[];test=[];cut=dt.date(2025,7,1)
     for yr in range(2020,2027):
-        season=f"{yr}-{str(yr+1)[2:]}";src="https://raw.githubusercontent.com/openfootball/football.json/master/"+season+"/it.1.json"
-        js=json.loads(download(src,"it-"+season+".json").read_bytes())
+        season=f"{yr}-{str(yr+1)[2:]}";src="https://raw.githubusercontent.com/openfootball/football.json/master/"+season+"/en.1.json"
+        js=json.loads(download(src,"en-"+season+".json").read_bytes())
         for g in js["matches"]:
             raw=g.get("score")
             score=raw if isinstance(raw,list) else (raw or {}).get("ft")
@@ -115,7 +117,7 @@ def team_models():
         games=old+list(current.values())
         ids={(official[f["home"]],official[f["away"]]):f["id"] for f in league["fixtures"]}
         training={"season":league["season"],
-                  "throughUTC":int(dt.datetime.combine(TEAM_FIT_END,dt.time(),ZoneInfo("Europe/Rome")).timestamp()),
+                  "throughUTC":int(dt.datetime.combine(TEAM_FIT_END,dt.time(),ZoneInfo("Europe/London")).timestamp()),
                   "fixtureIDs":sorted(ids[pair] for pair in current)}
     else:
         raise ValueError("The fitted season schedule is required to identify training fixtures.")
@@ -159,10 +161,13 @@ if __name__=="__main__":
     out=ROOT/"Touchline/Resources/model.json";out.parent.mkdir(parents=True,exist_ok=True)
     if sys.argv[1:] in (["--refresh-balance"],["--refresh-shot-profile"],["--refresh-fitness"],["--refresh-traits"],["--refresh-context"]):
         result=json.loads(out.read_text(encoding="utf-8"))
+    elif sys.argv[1:]==["--refresh-teams"]:
+        # The league's team-strength priors only; the event-data models keep their fit.
+        result={**json.loads(out.read_text(encoding="utf-8")),**team_models()}
     elif not sys.argv[1:]:
         result={"version":"ita-2026.1",**fit_actions(),**team_models()}
     else:
-        raise SystemExit("Usage: python Tools/fit_models.py [--refresh-balance|--refresh-shot-profile|--refresh-fitness|--refresh-traits|--refresh-context]")
+        raise SystemExit("Usage: python Tools/fit_models.py [--refresh-teams|--refresh-balance|--refresh-shot-profile|--refresh-fitness|--refresh-traits|--refresh-context]")
     # When migrating an already fitted release, prove the ledger belongs to the same coefficients.
     if "teamFormTraining" not in result:
         refit=team_models()

@@ -12,20 +12,13 @@ import {emptyFile,realSchedule,update,nextLock,summary} from './predictions-core
 const root=new URL('../',import.meta.url);
 const arg=name=>process.argv.find(a=>a===`--${name}`||a.startsWith(`--${name}=`))?.split('=').slice(1).join('=')??(process.argv.includes(`--${name}`)?'':undefined);
 const read=(path,fallback)=>{const u=new URL(path,root);return existsSync(u)?JSON.parse(readFileSync(u,'utf8')):fallback};
-const agent={'User-Agent':'TouchlineFootball/0.1 (Serie A; public season snapshot)'};
+import {getJSON,wikiRevisions} from './wiki.mjs';
 
-async function getJSON(url){
-  for(let i=0;i<3;i++){
-    try{const r=await fetch(url,{headers:agent});if(r.ok)return await r.json();console.error(String(url),r.status)}catch(e){console.error(String(url),e.message)}
-    await new Promise(r=>setTimeout(r,2000*(i+1)));
-  }
-  return null;
-}
 async function sources(){
   if(arg('doc')!==undefined)return [JSON.parse(readFileSync(arg('doc'),'utf8')),arg('wiki')?JSON.parse(readFileSync(arg('wiki'),'utf8')):null];
-  const wiki=new URL('https://it.wikipedia.org/w/api.php');
-  for(const [k,v] of Object.entries({action:'query',titles:'Serie A 2026-2027',prop:'revisions',rvprop:'content|ids|timestamp',rvslots:'main',formatversion:'2',format:'json'}))wiki.searchParams.set(k,v);
-  return Promise.all([getJSON('https://raw.githubusercontent.com/openfootball/football.json/master/2026-27/en.1.json?t='+Date.now()),getJSON(wiki)]);
+  const safe=p=>p.catch(e=>{console.error(e.message);return null});
+  return Promise.all([safe(getJSON('https://raw.githubusercontent.com/openfootball/football.json/master/2026-27/en.1.json?t='+Date.now(),{tries:3})),
+    safe(wikiRevisions('en',['2026–27 Premier League']))]);
 }
 
 const now=arg('now')?Date.parse(arg('now'))/1000:Date.now()/1000;

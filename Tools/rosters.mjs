@@ -3,10 +3,13 @@ import { decompress } from 'fzstd';
 const compressors = { ZSTD: input => decompress(input) };
 
 // The iOS client only downloads a season partition when its SHA-256 changes.
-export async function readItalianSquads(buffer) {
+// ENG-PL is OpenFootballBase's code for the Premier League.
+export const competition = 'ENG-PL';
+export async function readLeagueSquads(buffer) {
   const rows = await parquetReadObjects({file: buffer, compressors,
-    columns: ['competition','club','player','player_qid','shirt_number','position','stint','stint_date','source_title','source_revid']});
-  return rows.filter(r => r.competition === 'ITA-SA').map(r => ({
+    columns: ['competition','club','player','player_qid','shirt_number','position','stint','stint_date','source_title','source_revid','source_section']});
+  // Some club articles list their coaching staff in a table the open file reads as a squad.
+  return rows.filter(r => r.competition === competition && !/staff|coach/i.test(r.source_section || '')).map(r => ({
     club: r.club, name: r.player, qid: r.player_qid || null, number: r.shirt_number == null ? null : Number(r.shirt_number),
     role: r.position, stint: r.stint, since: r.stint_date == null ? null : String(r.stint_date),
     source: r.source_title, revision: String(r.source_revid ?? '')
@@ -18,6 +21,6 @@ export function decode(base64, success, failure) {
   let n=0, acc=0, bits=0;
   for (const c of base64) { const i=abc.indexOf(c); if(i<0) continue; acc=acc*64+i; bits+=6;
     if(bits>=8){bits-=8;bytes[n++]=acc>>>bits;acc&=(1<<bits)-1;} }
-  readItalianSquads(bytes.buffer).then(rows=>success(JSON.stringify(rows)),err=>failure(String(err)));
+  readLeagueSquads(bytes.buffer).then(rows=>success(JSON.stringify(rows)),err=>failure(String(err)));
 }
 

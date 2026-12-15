@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
-import { gunzipSync } from 'node:zlib';
 import test from 'node:test';
 import '../Touchline/Resources/engine.js';
 import '../Touchline/Resources/device.js';
@@ -161,9 +160,10 @@ test('a frozen v2 match changes formation at 15 minutes and finishes with the or
   Engine.configure(read('model'));
   // The byte digest includes names. Replay the original matchday roster's spellings
   // even after the bundled season refreshes a player's translations.
-  const historical=JSON.parse(gunzipSync(fs.readFileSync(new URL('./fixtures/venue-v3-minute-20.json.gz',import.meta.url))));
+  // Premier League roster names as of the port (Tests/fixtures/v2-roster-names.json).
+  const historical=JSON.parse(fs.readFileSync(new URL('./fixtures/v2-roster-names.json',import.meta.url)));
   for(const team of s.teams){
-    const roster=historical.teams.find(old=>old.club===team.club).squad;
+    const roster=historical[team.club];
     for(const player of Object.values(team.squad)){
       const old=roster[player.id];
       Object.assign(player,{en:old.en,zh:old.zh,ja:old.ja});
@@ -174,5 +174,5 @@ test('a frozen v2 match changes formation at 15 minutes and finishes with the or
   assert.equal(s.phase,'final');
   const report=Engine.report(s);
   const digest=createHash('sha256').update(JSON.stringify({score:s.score,events:s.events,report})).digest('hex');
-  assert.equal(digest,'a2b2e23af0991df6e02c82e273a2f9ae58c52f52bb629c056d243b6a04852518');
+  assert.equal(digest,'6571ac8804985c6e57baf89d1cd97a8a6106e95d127656147435ef4691f20c89');
 });

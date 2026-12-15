@@ -7,7 +7,7 @@ import '../Touchline/Resources/engine.js';
 import '../Touchline/Resources/device.js';
 const read=name=>JSON.parse(fs.readFileSync(new URL('../Touchline/Resources/'+name+'.json',import.meta.url)));
 const seed=read('season'),model=read('model');Engine.configure(model);
-const f={...seed.fixtures.find(f=>f.id==='26-CAG-MIL'),status:'scheduled',kickoff:100000};
+const f={...seed.fixtures.find(f=>f.id==='26-ARS-MCI'),status:'scheduled',kickoff:100000};
 function game(opts={}){
  const clubs=[f.home,f.away].map(id=>seed.clubs.find(c=>c.id===id));
  const players=clubs.map(c=>seed.players.filter(p=>p.club===c.id).map(p=>({...p,statsCovered:true,availability:'available',stats:{minutes:750}})));
@@ -23,7 +23,7 @@ test('bundled league and local names are complete',()=>{
  }
  for(let i=1;i<=38;i++)assert.equal(seed.fixtures.filter(f=>f.round===i).length,10);
  assert.ok(seed.players.every(p=>p.en&&/[\u3400-\u9fff]/.test(p.zh)&&/[\u3040-\u30ff\u3400-\u9fff]/.test(p.ja)));
- assert.equal(new Date(seed.fixtures.find(m=>m.id===f.id).kickoff*1000).toISOString(),'2026-11-30T19:45:00.000Z');
+ assert.equal(new Date(seed.fixtures.find(m=>m.id===f.id).kickoff*1000).toISOString(),'2026-11-28T15:00:00.000Z');
 });
 test('Chinese script-specific player labels survive partial source updates, match snapshots and reports',()=>{
  const input=game(),original=input.players[0][0],name='盧卡',labels={[original.qid||original.id]:{labels:{
@@ -55,7 +55,7 @@ test('any fixture can be simulated at any time, but only once',()=>{
  assert.throws(()=>Engine.make(game({verified:false})),/coverage/);
 });
 test('a registered open roster can play a full match without a provider account or made-up absences',()=>{
- const fixture=seed.fixtures.find(item=>item.id==='26-JUV-UDI');
+ const fixture=seed.fixtures.find(item=>item.id==='26-LIV-TOT');
  const clubs=[fixture.home,fixture.away].map(id=>seed.clubs.find(club=>club.id===id));
  const players=clubs.map(club=>Feeds.openPlayers(club.id,seed.players,[]));
  const now=fixture.kickoff-3600;
@@ -124,7 +124,7 @@ test('late interruption finishes an elapsed match and an AI fixture rejects tact
  assert.throws(()=>Device.resume(id,end+241,input.f),/used/);
 });
 test('a public result advances an old linked fixture while preserving a professional correction',()=>{
- const linked={...f,providerID:88},doc={matches:[{team1:'Cagliari',team2:'Milan',date:'2026-11-30',score:{ft:[2,1]}}]};
+ const linked={...f,providerID:88},doc={matches:[{team1:'Arsenal FC',team2:'Manchester City FC',date:'2026-11-28',score:{ft:[2,1]}}]};
  const at=Date.UTC(2026,11,1)/1000;
  const [updated]=Feeds.publicFixtures(seed.clubs,[linked],doc,at);
  assert.equal(updated.status,'final');assert.equal(updated.providerID,88);assert.deepEqual(updated.score,[2,1]);
@@ -132,8 +132,8 @@ test('a public result advances an old linked fixture while preserving a professi
  assert.deepEqual(corrected.score,[0,3]);
 });
 test('real provider examples, partial stats, injuries and keeper colors',()=>{
- const raw={id:99,league_id:384,season_id:1,state:{state:'FT'},starting_at_timestamp:100000,
- participants:[{id:4,name:'Milan',meta:{location:'away'}},{id:3,name:'Cagliari',meta:{location:'home'}}],
+ const raw={id:99,league_id:8,season_id:1,state:{state:'FT'},starting_at_timestamp:100000,
+ participants:[{id:4,name:'Manchester City',meta:{location:'away'}},{id:3,name:'Arsenal',meta:{location:'home'}}],
  scores:[{participant_id:4,description:'CURRENT',score:{goals:2}},{participant_id:3,description:'CURRENT',score:{goals:1}}],
  metadata:[{type_id:161,values:{kit:'#AA2211,#000000'}},{type_id:162,values:{kit:'#EEEEEE,#000000'}}]};
  const done=Feeds.fixture(seed.clubs,f,raw);assert.deepEqual(done.score,[1,2]);assert.equal(done.status,'final');
@@ -161,7 +161,7 @@ test('official substitutes and dismissals preserve player identities and do not 
  assert.deepEqual([incoming.stats.yellow,incoming.stats.red,bench.stats.red],[2,1,1]);
  assert.equal(bench.entered,null);assert.equal(bench.exited,null);assert.notEqual(bench.appeared,true);
 });
-test('public squad updates keep verified injuries for the same team and registration uses pre-match time in Rome',()=>{
+test('public squad updates keep verified injuries for the same team and registration uses pre-match time in the UK',()=>{
  const team=seed.clubs.find(c=>c.id===f.home);
  const player=seed.players.find(p=>p.club===f.home&&p.qid);
  const row={club:team.en,name:player.original||player.en,qid:player.qid,number:9,role:'FW'};
@@ -171,19 +171,26 @@ test('public squad updates keep verified injuries for the same team and registra
  const [moved]=Feeds.publicPlayers(seed.clubs,[{...row,club:seed.clubs.find(c=>c.id===f.away).en}],{},[checked]);
  assert.equal(moved.availability,'unknown');assert.equal(moved.availabilityUpdatedAt,null);assert.deepEqual(moved.stats,{});
  const registered={team_id:1,player_id:1,start:'2026-11-29',end:'2026-11-30',player:{name:player.en,statistics:[]},position_id:27};
- const last=Date.parse('2026-11-30T22:59:59Z')/1000;
+ const last=Date.parse('2026-11-30T23:59:59Z')/1000;
  const linked=Feeds.squad(team.id,[registered],[],[checked],1,last);
  assert.equal(linked.length,1);assert.equal(linked[0].availabilityUpdatedAt,last);
  assert.equal(Feeds.squad(team.id,[registered],[],[checked],1,last+1).length,0);
  assert.equal(Feeds.squad(team.id,[registered],[],[checked],1,Date.parse('2026-11-28T21:00:00Z')/1000).length,0);
 });
-test('calendar parses Rome DST, footnotes, carry-forward dates and a missing time',()=>{
- const past=Feeds.publicFixtures(seed.clubs,[f],{matches:[{team1:'Cagliari',team2:'Milan',date:'2026-11-30',time:'20:45',score:[0,0]}]},Date.UTC(2026,11,1)/1000);
- assert.deepEqual(past[0].score,[0,0]);assert.equal(past[0].status,'final');assert.equal(new Date(past[0].kickoff*1000).toISOString(),'2026-11-30T19:45:00.000Z');
- const sample=seed.fixtures.slice(0,10),lines=sample.map((r,i)=>'| '+(i===0?'bgcolor=#fff | 23 ago. || ':'')+seed.clubs.find(c=>c.id===r.home).en+'-'+seed.clubs.find(c=>c.id===r.away).en+'<ref>x</ref> || '+(i===0?'18:30':'1-0'));
- const doc={query:{pages:[{title:'Serie A 2026-2027',revisions:[{slots:{main:{content:"=== Calendario ===\n| '''1ª giornata'''\n"+lines.join('\n')}}}]}]}};
+test('UK kickoff times and the results grid of the English season article',()=>{
+ const past=Feeds.publicFixtures(seed.clubs,[f],{matches:[{team1:'Arsenal FC',team2:'Manchester City FC',date:'2026-11-28',time:'15:00',score:[0,0]}]},Date.UTC(2026,11,1)/1000);
+ assert.deepEqual(past[0].score,[0,0]);assert.equal(past[0].status,'final');assert.equal(new Date(past[0].kickoff*1000).toISOString(),'2026-11-28T15:00:00.000Z');
+ // British Summer Time: 20:00 on 21 August is 19:00 UTC; 15:00 on 1 November is 15:00 UTC.
+ const summer=Feeds.publicFixtures(seed.clubs,[f],{matches:[{team1:'Arsenal FC',team2:'Manchester City FC',date:'2026-08-21',time:'20:00'}]},Date.UTC(2026,7,1)/1000);
+ assert.equal(new Date(summer[0].kickoff*1000).toISOString(),'2026-08-21T19:00:00.000Z');
+ const sample=seed.fixtures.slice(0,10),code=id=>id;
+ const lines=sample.map((r,i)=>'|match_'+code(r.home)+'_'+code(r.away)+'='+(i===0?'':i===1?'[[Some rivalry|1–0]]<ref>x</ref>':i===2?'2-2':'a'));
+ const names=seed.clubs.map(c=>'|name_'+c.id+'=[['+c.official+'|'+c.en+']]');
+ const doc={query:{pages:[{title:'2026–27 Premier League',revisions:[{slots:{main:{content:names.join('\n')+'\n|update='+'1 December 2026\n'+lines.join('\n')}}}]}]}};
  const out=Feeds.communityCalendar(seed.clubs,sample.map(r=>({...r,status:'scheduled',kickoff:null,score:null})),doc,Date.UTC(2026,11,1)/1000);
- assert.equal(new Date(out[0].kickoff*1000).toISOString(),'2026-08-23T16:30:00.000Z');assert.deepEqual(out[1].score,[1,0]);
+ assert.equal(out[0].status,'scheduled');assert.deepEqual(out[1].score,[1,0]);assert.equal(out[1].status,'final');assert.deepEqual(out[2].score,[2,2]);
+ assert.equal(out[1].calendarDay,sample[1].day);assert.equal(out[3].status,'scheduled');
+ assert.throws(()=>Feeds.communityCalendar(seed.clubs,sample,{query:{pages:[{...doc.query.pages[0],title:'2025–26 Premier League'}]}},0),/source/);
 });
 test('same seed, 1:1 time, mid-match cold restore and autonomous full time',()=>{
  const a=Engine.make(game()),b=Engine.make(game());
@@ -249,9 +256,9 @@ test('preserves pre-match evidence, official bench, model coefficients and event
  try{Engine.configure({...model,xg:[100,0,0,0],xt:model.xt.map(()=>0)});Engine.advance(copy,input.now+8000);assert.deepEqual(copy.score,control.score);assert.deepEqual(copy.events,control.events)}finally{Engine.configure(model)}
 });
 test('professional standings keep official points, goal totals and state corrections',()=>{
- const [row]=Feeds.officialTable(seed.clubs,[{position:2,points:10,participant:{name:'Milan'},details:[129,130,131,132,133,134].map((type_id,i)=>({type_id,value:[5,4,0,1,10,3][i]})),form:[{sort_order:1,form:'W'},{sort_order:2,form:'L'}]}]);
- assert.deepEqual([row.club,row.rank,row.gp,row.w,row.d,row.l,row.gf,row.ga,row.gd,row.pts,row.form],['MIL',2,5,4,0,1,10,3,7,10,'WL']);
- const source={id:1,league_id:384,season_id:1,starting_at_timestamp:100000,participants:[{id:1,name:'Cagliari',meta:{location:'home'}},{id:2,name:'AC Milan',meta:{location:'away'}}]};
+ const [row]=Feeds.officialTable(seed.clubs,[{position:2,points:10,participant:{name:'Manchester City'},details:[129,130,131,132,133,134].map((type_id,i)=>({type_id,value:[5,4,0,1,10,3][i]})),form:[{sort_order:1,form:'W'},{sort_order:2,form:'L'}]}]);
+ assert.deepEqual([row.club,row.rank,row.gp,row.w,row.d,row.l,row.gf,row.ga,row.gd,row.pts,row.form],['MCI',2,5,4,0,1,10,3,7,10,'WL']);
+ const source={id:1,league_id:8,season_id:1,starting_at_timestamp:100000,participants:[{id:1,name:'Arsenal',meta:{location:'home'}},{id:2,name:'Man City',meta:{location:'away'}}]};
  for(const [code,status] of [[1,'scheduled'],[2,'live'],[5,'final'],[10,'postponed'],[13,'unconfirmed'],[14,'final']])assert.equal(Feeds.fixture(seed.clubs,f,{...source,state_id:code}).status,status);
 });
 test('five replacements and three non-interval windows are enforced by the engine',()=>{

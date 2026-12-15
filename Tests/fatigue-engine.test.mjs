@@ -30,7 +30,7 @@ test('kickoff projection uses dated, visible appearances, confirmed zero and the
   assert.ok(mixed.estimatedReadiness<profile([entry(168,90)]).estimatedReadiness);
   assert.ok(profile([entry(72,15)]).estimatedReadiness>profile([entry(72,90)]).estimatedReadiness);
   assert.equal(profile([entry(72,90)],{birthDate:'2000-02-31'}).ageYears,null);
-  const midnight=Date.parse('2026-10-31T23:00:00Z')/1000;
+  const midnight=Date.parse('2026-11-01T00:00:00Z')/1000; // UK midnight (GMT from 25 October)
   assert.equal(Engine.fitnessProfile({birthDate:'1995-11-01'},midnight-1).ageYears,30);
   assert.equal(Engine.fitnessProfile({birthDate:'1995-11-01'},midnight).ageYears,31);
 });

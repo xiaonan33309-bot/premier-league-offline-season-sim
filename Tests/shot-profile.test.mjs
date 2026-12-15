@@ -84,9 +84,12 @@ test('the chase adjustment preserves level play until the opening goal and repla
   Engine.configure(model);
   end(checkpoint);
   assert.equal(JSON.stringify(checkpoint.events),JSON.stringify(old.events));
-  // Isolate the chase decision: the later fitness model changes movement before the opener.
-  // The learned process (decision version 4) is a separate path; this compares the v3 decision.
-  Engine.configure({...model,fitnessVersion:undefined,traitPriors:undefined,matchContext:undefined,processModel:undefined});
+  // Isolate the chase decision: the later fitness and personality models change movement
+  // before the opener. The learned process (decision version 4) is a separate path; this
+  // compares the v3 decision. The archived save predates the Premier League team fit, so it
+  // keeps the archive's team strengths (which name no Premier League club).
+  const archived=JSON.parse(archive['model.json']);
+  Engine.configure({...model,teamModel:archived.teamModel,fitnessVersion:undefined,traitPriors:undefined,matchContext:undefined,processModel:undefined,personality:undefined});
   const current=Engine.make(args);
   Engine.configure(model);
   end(current);

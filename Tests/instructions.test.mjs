@@ -5,7 +5,7 @@ import {Worker,isMainThread,parentPort,workerData} from 'node:worker_threads';
 import '../Touchline/Resources/engine.js';
 const read=name=>JSON.parse(fs.readFileSync(new URL('../Touchline/Resources/'+name+'.json',import.meta.url)));
 const seed=read('season'),model=read('model');
-const f={...seed.fixtures.find(f=>f.id==='26-CAG-MIL'),status:'scheduled',kickoff:100000};
+const f={...seed.fixtures.find(f=>f.id==='26-ARS-MCI'),status:'scheduled',kickoff:100000};
 const clubs=[f.home,f.away].map(id=>seed.clubs.find(c=>c.id===id));
 const players=clubs.map(c=>seed.players.filter(p=>p.club===c.id).map(p=>({...p,statsCovered:true,availability:'available'})));
 const strength={goals:[1.1,1.6],probs:[.28,.27,.45],asOf:'2026-11-30'};

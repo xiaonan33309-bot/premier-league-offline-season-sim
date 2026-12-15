@@ -6,14 +6,14 @@ name: Model and player ratings update
 # Tools/publish-policy.mjs. Nothing is published unless the engine and data tests pass.
 on:
   schedule:
-    # Tuesday 12:00 UTC (13:00 Italy, 21:00 Tokyo). The last match of a Serie A
-    # round is often on Monday night (20:45 Italy, ending about 21:45 UTC), so a
-    # Monday run missed it. By Tuesday midday the stats sites have published it.
+    # Tuesday 12:00 UTC (12:00 UK in winter, 21:00 Tokyo). The last match of a
+    # Premier League round is often on Monday night (20:00 UK, ending about 21:55 UK),
+    # so a Monday run would miss it. By Tuesday midday the stats sites have it.
     - cron: '0 12 * * 2'
   # A change to the rating algorithm on a work branch rebuilds the ratings there.
   push:
     branches: ['claude/**']
-    paths: ['Tools/player-ratings.mjs', 'Tools/build-player-ratings.mjs', 'Tools/web-sources.mjs', 'Tools/web-evidence.mjs', '.github/workflows/model-update.yml']
+    paths: ['Tools/player-ratings.mjs', 'Tools/wiki.mjs', 'Tools/build-player-ratings.mjs', 'Tools/web-sources.mjs', 'Tools/web-evidence.mjs', '.github/workflows/model-update.yml']
   workflow_dispatch:
 
 permissions:

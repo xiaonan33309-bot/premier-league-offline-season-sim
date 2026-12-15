@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { readItalianSquads } from './rosters.mjs';
+import { readLeagueSquads } from './rosters.mjs';
+import { getJSON, wikiRevisions, wikidataEntities } from './wiki.mjs';
 import { updatePublicReports } from './update-public-reports.mjs';
 import { supplementRoster } from './supplement-roster.mjs';
 import '../Touchline/Resources/feeds.js';
@@ -29,19 +30,16 @@ const rows = [
 ];
 const clubs=rows.map(([id,en,zh,ja,official,homeKit,awayKit,aliases])=>({id,en,zh,ja,official,homeKit,awayKit,aliases:aliases.split('|')}));
 const source='https://florentfougeres.github.io/OpenFootballBase/data/';
-async function get(url,json=true){for(let i=0;i<4;i++){const r=await fetch(url,{headers:{'User-Agent':'TouchlineFootball/0.1 (Serie A player names)'}});if(r.ok)return json?r.json():r.arrayBuffer();if(r.status!==429&&r.status<500)throw Error(String(r.status));await new Promise(done=>setTimeout(done,1000*Math.max(3,Number(r.headers.get('Retry-After'))||2**i)))}throw Error('Source temporarily unavailable')}
-const manifest=await get(source+'manifest.json'), release=manifest.seasons['2026/27'].files.squad;
-const bin=await get(source+release.path,false);
+const manifest=await getJSON(source+'manifest.json'), release=manifest.seasons['2026/27'].files.squad;
+const bin=await (await fetch(source+release.path)).arrayBuffer();
 if(createHash('sha256').update(new Uint8Array(bin)).digest('hex')!==release.sha256)throw Error('Checksum');
-const base=await readItalianSquads(bin);
-const qids=[...new Set(base.map(x=>x.qid).filter(Boolean))], labels={};
-for(let i=0;i<qids.length;i+=45){
-  const url=new URL('https://www.wikidata.org/w/api.php');url.search=new URLSearchParams({action:'wbgetentities',format:'json',props:'labels',languages:'zh-hans|zh-cn|zh-hant|zh-tw|zh-hk|zh|en|ja',ids:qids.slice(i,i+45).join('|')});
-  const cache=new URL('.cache/labels-'+createHash('sha256').update(url.search).digest('hex').slice(0,14)+'.json',root);
-  let chunk;try{chunk=JSON.parse(await fs.readFile(cache,'utf8'))}catch{
-    try{chunk=(await get(url)).entities;await fs.writeFile(cache,JSON.stringify(chunk));await new Promise(done=>setTimeout(done,900))}catch{chunk={}}
-  }
-  Object.assign(labels,chunk);
+const base=await readLeagueSquads(bin);
+const qids=[...new Set(base.map(x=>x.qid).filter(Boolean))].sort();
+const cache=new URL('.cache/labels-'+createHash('sha256').update(qids.join('|')).digest('hex').slice(0,14)+'.json',root);
+let labels;
+try{labels=JSON.parse(await fs.readFile(cache,'utf8'))}catch{
+  labels=await wikidataEntities(qids);
+  await fs.mkdir(new URL('.cache/',root),{recursive:true});await fs.writeFile(cache,JSON.stringify(labels));
 }
 const players=Feeds.publicPlayers(clubs,base,labels,[]);
 const readings=new Map((await fs.readFile(new URL('Tools/name-readings.tsv',root),'utf8')).trim().split(/\r?\n/).slice(1).map(l=>{const [en,zh,ja]=l.split('|');return [en,{zh,ja}]}));
@@ -52,15 +50,14 @@ for(const p of players){
 }
 const csv=await fs.readFile(new URL('docs/2026-27-premier-league-fixtures.csv',root),'utf8');
 let fixtures=csv.trim().split(/\r?\n/).slice(1).map(line=>{const [rd,day,,,home,away]=line.split(',');const h=Feeds.clubID(clubs,home),a=Feeds.clubID(clubs,away);if(!h||!a)throw Error(line);return {id:'26-'+h+'-'+a,home:h,away:a,round:+rd,day,status:'scheduled',kickoff:null,score:null}});
-const open=await get('https://raw.githubusercontent.com/openfootball/football.json/master/2026-27/en.1.json');
+const open=await getJSON('https://raw.githubusercontent.com/openfootball/football.json/master/2026-27/en.1.json');
 fixtures=Feeds.publicFixtures(clubs,fixtures,open,Date.now()/1000);
-const wiki=new URL('https://it.wikipedia.org/w/api.php');wiki.search=new URLSearchParams({action:'query',titles:'Serie A 2026-2027',prop:'revisions',rvprop:'content|ids',rvslots:'main',formatversion:'2',format:'json'});
-const italian=await get(wiki);
-fixtures=Feeds.openSchedule(clubs,fixtures,null,italian,Date.now()/1000);
-const assistsURL=new URL(wiki);assistsURL.hostname='hu.wikipedia.org';
-assistsURL.searchParams.set('titles','2026–2027-es olasz labdarúgó-bajnokság (első osztály)');
-const leaderboards={goals:Feeds.publicLeaders('goals',clubs,players,italian),
-  assists:Feeds.publicLeaders('assists',clubs,players,await get(assistsURL))};
+// Results the open schedule has not entered yet come from the English season article's grid.
+const league=await wikiRevisions('en',['2026–27 Premier League']);
+fixtures=Feeds.openSchedule(clubs,fixtures,null,league,Date.now()/1000);
+const leaderboards={goals:Feeds.publicLeaders('goals',clubs,players,league)};
+// Editors add "Top assists" later in the season; until then there is no assists board.
+try{leaderboards.assists=Feeds.publicLeaders('assists',clubs,players,league)}catch{}
 let season={season:'2026/27',rosterHash:release.sha256,rosterDate:manifest.generated_at,clubs,fixtures,players,leaderboards};
 // The open squad file misses some registered players; the club season pages list them.
 season=await supplementRoster(season);
