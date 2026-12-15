@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [claude/project-thread-n9edca]
-    paths: [.github/workflows/store-captures.yml]
+    paths: [.github/workflows/store-captures.yml, NativeTests/DeviceTests.swift]
 
 permissions:
   contents: write
