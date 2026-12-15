@@ -1,0 +1,87 @@
+name: App Store captures
+
+# Runs only the native store-capture test on the largest available iPhone
+# simulator and publishes the raw PNGs to the `store-captures` branch, so the
+# App Store artwork in docs/appstore can be composed from real app screens.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-n9edca]
+    paths: [.github/workflows/store-captures.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  capture:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Select the largest iPhone simulator
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          run = lambda *a: subprocess.check_output(a, text=True).strip()
+          sdk = tuple(map(int, run("xcrun", "--sdk", "iphonesimulator", "--show-sdk-version").split(".")))
+          devices = json.loads(run("xcrun", "simctl", "list", "devices", "available", "--json"))["devices"]
+          phones = []
+          for runtime, entries in devices.items():
+              m = re.fullmatch(r"com\.apple\.CoreSimulator\.SimRuntime\.iOS-([0-9]+(?:-[0-9]+)*)", runtime)
+              if not m:
+                  continue
+              version = tuple(map(int, m[1].split("-")))
+              if version[0] < 26 or version[:2] > sdk[:2]:
+                  continue
+              for d in entries:
+                  if d["isAvailable"] and d["name"].startswith("iPhone"):
+                      phones.append(("Pro Max" in d["name"], version, d["name"], d["udid"]))
+          big, version, name, udid = max(phones)
+          print(f"Capturing on {name}, iOS {'.'.join(map(str, version))}")
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              print(f"IPHONE_UDID={udid}", file=env)
+          PY
+      - name: Run the store capture test
+        run: |
+          xcodebuild test -project Touchline.xcodeproj -scheme Touchline \
+            -destination "platform=iOS Simulator,id=$IPHONE_UDID" \
+            -only-testing:TouchlineTests/DeviceTests/testStoreScreenCapturesUseActualMatchViews \
+            -resultBundlePath "$RUNNER_TEMP/capture.xcresult" \
+            -parallel-testing-enabled NO -destination-timeout 120
+      - name: Export captures
+        if: always()
+        run: |
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/capture.xcresult" --output-path "$RUNNER_TEMP/att"
+          python3 - "$RUNNER_TEMP/att" "$RUNNER_TEMP/out" <<'PY'
+          import json, re, shutil, sys
+          from pathlib import Path
+          src, out = Path(sys.argv[1]), Path(sys.argv[2])
+          out.mkdir(parents=True, exist_ok=True)
+          def walk(n):
+              if isinstance(n, dict):
+                  if "exportedFileName" in n:
+                      yield n
+                  for v in n.values():
+                      yield from walk(v)
+              elif isinstance(n, list):
+                  for v in n:
+                      yield from walk(v)
+          for e in walk(json.loads((src / "manifest.json").read_text())):
+              name = e.get("suggestedHumanReadableName") or e["exportedFileName"]
+              name = re.sub(r"_[0-9]+_[0-9A-F-]{36}", "", name)
+              name = re.sub(r"[^A-Za-z0-9._-]", "_", name)
+              if not name.endswith(".png"):
+                  name += ".png"
+              shutil.copyfile(src / e["exportedFileName"], out / name)
+              print(name)
+          PY
+      - name: Publish to the store-captures branch
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/out"
+          git init -q -b store-captures
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Store captures from ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" store-captures
