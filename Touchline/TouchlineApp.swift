@@ -46,7 +46,7 @@ struct RootView: View {
     var body: some View {
         Group {
             if l.book == nil {
-                VStack(spacing:18){Text("Serie A: Offline Season Sim").font(.title.weight(.black));if l.notice.isEmpty{ProgressView()}else{Text(l.tr("本机存档未能读取","Local storage unavailable","保存データを読み込めません"));Button(l.tr("重试","Retry","再試行")){l.boot()}}}
+                VStack(spacing:18){Text("Premier League: Offline Season Sim").font(.title.weight(.black));if l.notice.isEmpty{ProgressView()}else{Text(l.tr("本机存档未能读取","Local storage unavailable","保存データを読み込めません"));Button(l.tr("重试","Retry","再試行")){l.boot()}}}
             } else if l.clubID.isEmpty {NavigationStack{ClubPicker()}}
             else {
                 TabView(selection:$tab) {
@@ -260,7 +260,7 @@ extension DataUpdateChannel {
         switch self {
         case .cached:return language.text("使用本机赛程和名单，资料可能已过时。","Use the fixtures and squads on this iPhone. They may be out of date.","このiPhoneの日程と名簿を使います。最新の情報と異なる場合があります。")
         case .openData:return language.text("更新赛程、比分、公开赛报、名单及球员档案。","Refresh fixtures, scores, public match reports, squads and player profiles.","日程、スコア、公開試合記録、名簿、選手情報を更新します。")
-        case .openfootball:return language.text("意甲赛程和比分","Serie A fixtures and scores","セリエAの日程とスコア")
+        case .openfootball:return language.text("英超赛程和比分","Premier League fixtures and scores","プレミアリーグの日程とスコア")
         case .calendar:return language.text("赛程、射手榜、助攻榜及有公开记录的进球和红黄牌","Fixtures, scoring and assist leaders, and documented goals and bookings","日程、得点・アシストランキング、公開記録のある得点・警告・退場")
         case .roster:return language.text("本赛季各队登记名单及球衣号码","Registered squads and shirt numbers for this season","今季のクラブ登録名簿と背番号")
         case .wikidata:return language.text("多语言姓名、出生日期、国籍及位置资料","Names, birth dates, nationalities and positions","多言語の選手名、生年月日、国籍、ポジション")
@@ -298,7 +298,7 @@ struct ClubPicker:View{
     var body:some View{
         List{
             if l.clubID.isEmpty && filter.isEmpty {
-                Text(l.tr("选一支你要执教的意甲球队。比赛日、首发和战术都围绕这支球队，之后可以在「我的球队」右上角的 … 里更换。","Pick the Serie A club you will manage. Matchday, the XI and tactics all follow this club; you can change it later from … in My Club.","指揮するセリエAのクラブを選んでください。マッチデー、先発、戦術はこのクラブが中心です。あとで「クラブ」右上の … から変更できます。"))
+                Text(l.tr("选一支你要执教的英超球队。比赛日、首发和战术都围绕这支球队，之后可以在「我的球队」右上角的 … 里更换。","Pick the Premier League club you will manage. Matchday, the XI and tactics all follow this club; you can change it later from … in My Club.","指揮するプレミアリーグのクラブを選んでください。マッチデー、先発、戦術はこのクラブが中心です。あとで「クラブ」右上の … から変更できます。"))
                     .font(.footnote).foregroundStyle(Ink.quiet).listRowSeparator(.hidden)
             }
             ForEach((l.book?.clubs ?? []).filter{$0.matchesName(filter)||$0.id.localizedCaseInsensitiveContains(filter)}){c in
@@ -816,7 +816,7 @@ private struct SeasonView:View {
                 ScrollView{MatchdayNewsView()}
             } else {
                 ContentUnavailableView {
-                    Label(l.tr("意甲新闻已关闭","League news is off","ニュースはオフです"),systemImage:"newspaper")
+                    Label(l.tr("英超新闻已关闭","League news is off","ニュースはオフです"),systemImage:"newspaper")
                 } actions:{
                     Button(l.tr("开启新闻","Enable news","ニュースをオンにする")){newsEnabled=true}
                 }

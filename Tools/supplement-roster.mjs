@@ -6,7 +6,7 @@
 import fs from 'node:fs/promises';
 import '../Touchline/Resources/feeds.js';
 
-const agent={'User-Agent':'TouchlineFootball/0.1 (https://github.com/xiaonan33309-bot/serie-a-offline-season-sim; Serie A squads)'};
+const agent={'User-Agent':'TouchlineFootball/0.1 (https://github.com/xiaonan33309-bot/premier-league-offline-season-sim; Serie A squads)'};
 async function get(url){
   for(let i=0;i<4;i++){
     const r=await fetch(url,{headers:agent});

@@ -22,7 +22,7 @@ If you enter a personal Sportmonks token, Settings saves it to the iOS Keychain.
 
 The local database stays on the device until iOS removes the app and its data. Keychain items are managed separately by iOS and may survive reinstallation on the same device. You can revoke an API token with its issuer. The developer has no server-side copy of your local profile or saves to retrieve or erase.
 
-For support or a privacy question, use the [project support page](https://github.com/xiaonan33309-bot/serie-a-offline-season-sim/issues). Issues are public. Please describe the problem without including tokens, credentials, local identifiers or other personal information.
+For support or a privacy question, use the [project support page](https://github.com/xiaonan33309-bot/premier-league-offline-season-sim/issues). Issues are public. Please describe the problem without including tokens, credentials, local identifiers or other personal information.
 
 ## 简体中文
 
@@ -34,7 +34,7 @@ For support or a privacy question, use the [project support page](https://github
 
 Sportmonks 为可选来源。保存个人令牌时，iPhone 将它存入钥匙串。只有选择 Sportmonks 更新时才会将令牌直接发给该服务核验权限。Sportmonks 可将访问端点、请求时段等使用记录与你的账号关联，并说明请求日志约保留两个月。你可以在设置中选择「断开连接」移除令牌，或向数据商撤销令牌。公开数据模式无需令牌即可模拟。[Sportmonks 日志说明](https://docs.sportmonks.com/v3/core-api/my-sportmonks/get-my-usage)
 
-从设备删除 App 和数据会移除本地数据库。钥匙串由 iOS 单独管理，同一设备重新安装时可能保留其中的信息。开发者没有服务器端存档可以恢复或删除。你可以通过[项目支持页](https://github.com/xiaonan33309-bot/serie-a-offline-season-sim/issues)反馈问题。反馈内容公开，请勿附上令牌、本机编号或私人信息。
+从设备删除 App 和数据会移除本地数据库。钥匙串由 iOS 单独管理，同一设备重新安装时可能保留其中的信息。开发者没有服务器端存档可以恢复或删除。你可以通过[项目支持页](https://github.com/xiaonan33309-bot/premier-league-offline-season-sim/issues)反馈问题。反馈内容公开，请勿附上令牌、本机编号或私人信息。
 
 ## 日本語
 
@@ -46,4 +46,4 @@ Sportmonks 为可选来源。保存个人令牌时，iPhone 将它存入钥匙�
 
 Sportmonks の利用は任意です。設定した個人トークンは端末のキーチェーンに保存され、Sportmonks を更新元として選んだときに認証のため同社へ直接送信されます。同社は API や時間帯などの利用状況をアカウントに関連付け、ログを約2か月間保持すると説明しています。設定の「接続を解除」で端末からトークンを削除できます。公開データでのシミュレーションにトークンは不要です。[Sportmonks のログ](https://docs.sportmonks.com/v3/core-api/my-sportmonks/get-my-usage)
 
-アプリとそのデータを端末から削除すると、端末内のデータベースも削除されます。キーチェーンは iOS が別に管理しており、同じ端末への再インストール後も記録が残る場合があります。開発者はサーバー上に復元・削除用のコピーを保有していません。お問い合わせは[サポートページ](https://github.com/xiaonan33309-bot/serie-a-offline-season-sim/issues)をご利用ください。投稿は公開されるため、トークン、プロフィール番号、個人情報は記載しないでください。
+アプリとそのデータを端末から削除すると、端末内のデータベースも削除されます。キーチェーンは iOS が別に管理しており、同じ端末への再インストール後も記録が残る場合があります。開発者はサーバー上に復元・削除用のコピーを保有していません。お問い合わせは[サポートページ](https://github.com/xiaonan33309-bot/premier-league-offline-season-sim/issues)をご利用ください。投稿は公開されるため、トークン、プロフィール番号、個人情報は記載しないでください。

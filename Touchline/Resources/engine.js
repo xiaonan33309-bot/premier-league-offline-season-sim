@@ -295,7 +295,7 @@ function playerProfile(p){
       challenges:tendency(s.fouls,style.challenge,'frequent','restrained')}
   };
 }
-const leagueDay=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'});
+const leagueDay=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'});
 function dateInLeague(seconds){
   if(!Number.isFinite(seconds))return null;
   const date=new Date(seconds*1000);

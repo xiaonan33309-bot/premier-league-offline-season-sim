@@ -23,7 +23,7 @@ struct SeasonObjective: Equatable {
     }
 
     /// Target bands by power-ranking place: the title, the Champions League places,
-    /// Europe, the top half, mid-table and survival (Serie A relegates three).
+    /// Europe, the top half, mid-table and survival (Premier League relegates three).
     static func target(forExpectedPlace place: Int) -> Int {
         switch place {
         case ...1: return 1

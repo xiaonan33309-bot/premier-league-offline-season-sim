@@ -109,7 +109,7 @@ enum GuideTopic: String, Identifiable {
             GuideStep(icon: "chevron.down", title: l.tr("展开球队", "Expand a club", "クラブを展開"),
                       text: l.tr("点积分榜里的任意球队，展开胜平负、进失球和近五场。", "Tap any club in the standings for W/D/L, goals and the last five.", "順位表のクラブをタップすると勝敗、得失点、直近5試合を表示します。")),
             GuideStep(icon: "chart.bar", title: l.tr("实力榜和新闻", "Power and news", "戦力とニュース"),
-                      text: l.tr("顶部切换到「实力榜」看各队当前实力，或「新闻」看意甲新闻。", "Switch to Power for current strength, or News for league news.", "上部で「戦力」や「ニュース」に切り替えます。")),
+                      text: l.tr("顶部切换到「实力榜」看各队当前实力，或「新闻」看英超新闻。", "Switch to Power for current strength, or News for league news.", "上部で「戦力」や「ニュース」に切り替えます。")),
         ]
         case .squad: return [
             GuideStep(icon: "rectangle.3.group", title: l.tr("首发与战术", "Starting XI & tactics", "先発と戦術"),
@@ -244,7 +244,7 @@ struct ManagerOnboarding: View {
         let club = l.club(l.clubID)?.name(l.language) ?? ""
         return [
             GuideStep(icon: "person.crop.circle.badge.checkmark", title: l.tr("欢迎执教\(club)", "Welcome to \(club)", "\(club)へようこそ"),
-                      text: l.tr("这里用真实的意甲赛程和球员，让你离线执教整个赛季。每一场比赛都可以随时模拟一次，不用等真实开球。", "Manage a whole Serie A season offline, with the real fixtures and squads. Every fixture can be simulated once, at any time, without waiting for the real kickoff.", "実際のセリエAの日程と選手で、シーズンをオフラインで指揮できます。どの試合も、実際のキックオフを待たずにいつでも1回シミュレーションできます。")),
+                      text: l.tr("这里用真实的英超赛程和球员，让你离线执教整个赛季。每一场比赛都可以随时模拟一次，不用等真实开球。", "Manage a whole Premier League season offline, with the real fixtures and squads. Every fixture can be simulated once, at any time, without waiting for the real kickoff.", "実際のプレミアリーグの日程と選手で、シーズンをオフラインで指揮できます。どの試合も、実際のキックオフを待たずにいつでも1回シミュレーションできます。")),
             GuideStep(icon: "rectangle.3.group", title: l.tr("赛前：首发与战术", "Before the match: XI and tactics", "試合前：先発と戦術"),
                       text: l.tr("在「比赛日」点「首发与战术」，选阵型、首发、替补和打法。每个战术选项都写明了利弊，改动自动保存。", "On Matchday, tap Starting XI & tactics to choose the formation, starters, bench and match plan. Every tactic explains its trade-off, and changes save automatically.", "マッチデーの「先発と戦術」でフォーメーション、先発、ベンチ、戦い方を選びます。各戦術に長所と短所が表示され、変更は自動保存されます。")),
             GuideStep(icon: "play.circle.fill", title: l.tr("比赛中：随时调整", "During the match: make changes", "試合中：いつでも采配"),

@@ -130,7 +130,7 @@ final class LeagueStore: ObservableObject {
     private var bundledRoster: OpenRoster?
     private var anchors: (utc:Double,uptime:Double)?
     private var visibleID: String?
-    static let refreshID="studio.touchline.seriea.match-settlement"
+    static let refreshID="studio.touchline.premierleague.match-settlement"
     private let pathQueue=DispatchQueue(label:"touchline.network")
     private var pathMonitor: NWPathMonitor?
     private var online: Bool?
@@ -465,7 +465,7 @@ final class LeagueStore: ObservableObject {
         var scoreFeed:Payload?,calendarFeed:Payload?,italianPages:Payload?
         if channel == .openfootball || channel == .openData {do {
             let raw=try await matchSources.fixtures()
-            guard raw["name"] as? String=="Italian Serie A 2026/27" else{throw GameError.message("season")}
+            guard raw["name"] as? String=="English Premier League 2026/27" else{throw GameError.message("season")}
             scoreFeed=raw
         }catch{publicOK=false}}
         if channel == .calendar || channel == .openData {

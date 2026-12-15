@@ -25,7 +25,7 @@ async function sources(){
   if(arg('doc')!==undefined)return [JSON.parse(readFileSync(arg('doc'),'utf8')),arg('wiki')?JSON.parse(readFileSync(arg('wiki'),'utf8')):null];
   const wiki=new URL('https://it.wikipedia.org/w/api.php');
   for(const [k,v] of Object.entries({action:'query',titles:'Serie A 2026-2027',prop:'revisions',rvprop:'content|ids|timestamp',rvslots:'main',formatversion:'2',format:'json'}))wiki.searchParams.set(k,v);
-  return Promise.all([getJSON('https://raw.githubusercontent.com/openfootball/football.json/master/2026-27/it.1.json?t='+Date.now()),getJSON(wiki)]);
+  return Promise.all([getJSON('https://raw.githubusercontent.com/openfootball/football.json/master/2026-27/en.1.json?t='+Date.now()),getJSON(wiki)]);
 }
 
 const now=arg('now')?Date.parse(arg('now'))/1000:Date.now()/1000;

@@ -9,7 +9,7 @@ export async function updatePublicReports(season) {
   const url=new URL('https://it.wikipedia.org/w/api.php');
   url.search=new URLSearchParams({action:'query',titles:titles.join('|'),prop:'revisions',
     rvprop:'content|ids',rvslots:'main',formatversion:'2',format:'json'});
-  const response=await fetch(url,{headers:{'User-Agent':'TouchlineFootball/0.1 (https://github.com/xiaonan33309-bot/serie-a-offline-season-sim)'}});
+  const response=await fetch(url,{headers:{'User-Agent':'TouchlineFootball/0.1 (https://github.com/xiaonan33309-bot/premier-league-offline-season-sim)'}});
   if(!response.ok)throw Error('Italian club articles HTTP '+response.status);
   const reports=Feeds.publicMatchReports(season.clubs,season.fixtures,season.players,await response.json());
   if(!Object.keys(reports).length)throw Error('No verified goal reports');

@@ -56,10 +56,11 @@ function publicPlayers(clubs,rows,entities,previous){
   }
   return Array.from(found.values());
 }
-function romeTime(year,month,day,hour,minute){
+// Premier League dates and kickoff times are UK local time (GMT, BST in summer).
+function leagueTime(year,month,day,hour,minute){
   const lastSunday=m=>{const d=new Date(Date.UTC(year,m+1,0));return d.getUTCDate()-d.getUTCDay()};
-  const summer=month>2&&month<9||month===2&&(day>lastSunday(2)||day===lastSunday(2)&&hour>=3)||month===9&&(day<lastSunday(9)||day===lastSunday(9)&&hour<2);
-  return Date.UTC(year,month,day,hour-(summer?2:1),minute)/1000;
+  const summer=month>2&&month<9||month===2&&(day>lastSunday(2)||day===lastSunday(2)&&hour>=2)||month===9&&(day<lastSunday(9)||day===lastSunday(9)&&hour<1);
+  return Date.UTC(year,month,day,hour-(summer?1:0),minute)/1000;
 }
 function openPlayers(club,roster,previous){
   const known=new Map(previous.filter(p=>p.club===club).map(p=>[p.id,p]));
@@ -84,7 +85,7 @@ function scoreObservation(m){
   const score=Array.isArray(m.score)?m.score:m.score?.ft;
   const time=typeof m.time==='string'?m.time.match(/^([01]?\d|2[0-3]):([0-5]\d)$/):null;
   const [y,month,d]=day.split('-').map(Number);
-  const kickoff=time?romeTime(y,month-1,d,+time[1],+time[2]):null;
+  const kickoff=time?leagueTime(y,month-1,d,+time[1],+time[2]):null;
   const finished=Array.isArray(score)&&score.length===2&&score.every(v=>Number.isInteger(v)&&v>=0);
   const state=String(m.status||'').toLowerCase();
   const status=finished?'final':m.postponed||/postpon|suspend|cancel|abandon|rinvi/.test(state)?'postponed':
@@ -109,8 +110,8 @@ function combineObserved(f,updates){
   const final=updates.find(o=>o.status==='final');
   if(final){
     const [year,month,day]=final.day.split('-').map(Number);
-    const sameMatchday=f.kickoff!=null && f.kickoff>=romeTime(year,month-1,day,0,0) &&
-      f.kickoff<romeTime(year,month-1,day+1,0,0);
+    const sameMatchday=f.kickoff!=null && f.kickoff>=leagueTime(year,month-1,day,0,0) &&
+      f.kickoff<leagueTime(year,month-1,day+1,0,0);
     return {...f,...final,kickoff:final.kickoff??(sameMatchday?f.kickoff:null),formVerifiedAt:null};
   }
   if(['final','live'].includes(f.status))return f;
@@ -141,10 +142,10 @@ function observedFixtures(clubs,base,doc,wiki,now){
   });
 }
 function openFixture(clubs,f,doc,wiki,now){
-  return observedFixtures(clubs,[f],doc?.name==='Italian Serie A 2026/27'?doc:null,wiki,now)[0];
+  return observedFixtures(clubs,[f],doc?.name==='English Premier League 2026/27'?doc:null,wiki,now)[0];
 }
 function openSchedule(clubs,base,doc,wiki,now){
-  const observed=observedFixtures(clubs,base,doc?.name==='Italian Serie A 2026/27'?doc:null,wiki,now);
+  const observed=observedFixtures(clubs,base,doc?.name==='English Premier League 2026/27'?doc:null,wiki,now);
   return base.map((f,i)=>observed[i]||f);
 }
 function publicFixtures(clubs,base,doc,now){
@@ -311,7 +312,7 @@ function communityCalendar(clubs,base,wiki,now){
     }
     if(f.providerID && (f.status==='live'||f.status==='postponed'))continue;
     if(time&&f.status!=='final'&&+time[1]<24&&+time[2]<60){
-      const kickoff=romeTime(year,month,day,+time[1],+time[2]);
+      const kickoff=leagueTime(year,month,day,+time[1],+time[2]);
       mapped.set(key,{...f,day:calendarDay,calendarDay,kickoff,status:'scheduled'});
     }else if(!score&&f.status!=='final'&&!f.providerID)mapped.set(key,{...f,day:calendarDay,calendarDay,kickoff:null,status:/rinv|sosp|annull/i.test(parts[1])?'postponed':'unconfirmed'});
   }
@@ -387,7 +388,7 @@ function squad(club,rows,unavailable,base,seasonID,checkedAt=Date.now()/1000){
     if(!value)return end?Infinity:-Infinity;
     if(/^\d{4}-\d{2}-\d{2}$/.test(value)){
       const [y,m,d]=value.split('-').map(Number);
-      return romeTime(y,m-1,d,end?23:0,end?59:0)+(end?59.999:0);
+      return leagueTime(y,m-1,d,end?23:0,end?59:0)+(end?59.999:0);
     }
     const timestamp=String(value).replace(' ','T');
     return Date.parse(/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?$/.test(timestamp)?timestamp+'Z':timestamp)/1000;

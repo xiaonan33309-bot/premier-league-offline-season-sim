@@ -6,26 +6,26 @@ import { supplementRoster } from './supplement-roster.mjs';
 import '../Touchline/Resources/feeds.js';
 const root = new URL('../', import.meta.url);
 const rows = [
-['MIL','AC Milan','AC 米兰','ミラン','AC Milan','B72237','F4F0E4','Milan'],
-['INT','Inter','国际米兰','インテル','FC Internazionale Milano','2253BA','EAE8DC','Inter Milan|Internazionale|FC Internazionale'],
-['JUV','Juventus','尤文图斯','ユヴェントス','Juventus FC','FAF8F2','282932','Juventus Turin'],
-['NAP','Napoli','那不勒斯','ナポリ','SSC Napoli','259BD5','EAECEB','Napoli'],
-['ROM','Roma','罗马','ローマ','AS Roma','993343','F1E7CB','Roma'],
-['ATA','Atalanta','亚特兰大','アタランタ','Atalanta BC','2161AA','F4F1E8','Atalanta Bergamo'],
-['BOL','Bologna','博洛尼亚','ボローニャ','Bologna FC 1909','9D3145','F7EEE1','Bologna FC'],
-['CAG','Cagliari','卡利亚里','カリアリ','Cagliari Calcio','9B283D','EBEBE3','Cagliari'],
-['COM','Como','科莫','コモ','Como 1907','2358B2','F4E9DF','Como'],
-['FIO','Fiorentina','佛罗伦萨','フィオレンティーナ','ACF Fiorentina','7045A0','F2EDDC','Fiorentina'],
-['FRO','Frosinone','弗罗西诺内','フロジノーネ','Frosinone Calcio','EAC42E','3D5898','Frosinone'],
-['GEN','Genoa','热那亚','ジェノア','Genoa CFC','A12B37','E5E4DF','Genoa'],
-['LAZ','Lazio','拉齐奥','ラツィオ','SS Lazio','74BDDA','303B54','Lazio'],
-['LEC','Lecce','莱切','レッチェ','US Lecce','D6AE30','ECEDE7','Lecce'],
-['MON','Monza','蒙扎','モンツァ','AC Monza','C73640','F7F4E8','A.C. Monza|Monza'],
-['PAR','Parma','帕尔马','パルマ','Parma Calcio 1913','EED859','294B99','Parma FC|Parma Calcio'],
-['SAS','Sassuolo','萨索洛','サッスオーロ','US Sassuolo Calcio','3A9761','EFEFE7','U.S. Sassuolo Calcio|Sassuolo'],
-['TOR','Torino','都灵','トリノ','Torino FC','902E42','E6DACB','Torino F.C.|Torino'],
-['UDI','Udinese','乌迪内斯','ウディネーゼ','Udinese Calcio','E4E6DE','252A33','Udinese'],
-['VEN','Venezia','威尼斯','ヴェネツィア','Venezia FC','373D3B','E6DCC8','Venezia F.C.|Venezia']
+['ARS','Arsenal','阿森纳','アーセナル','Arsenal FC','EF0107','F2EAD3','Arsenal'],
+['AVL','Aston Villa','阿斯顿维拉','アストン・ヴィラ','Aston Villa FC','670E36','95BFE5','Aston Villa|Villa'],
+['BOU','Bournemouth','伯恩茅斯','ボーンマス','AFC Bournemouth','DA291C','F4F1EA','AFC Bournemouth|Bournemouth'],
+['BRE','Brentford','布伦特福德','ブレントフォード','Brentford FC','E30613','1D2B4B','Brentford'],
+['BHA','Brighton','布莱顿','ブライトン','Brighton & Hove Albion FC','0057B8','F4F1EA','Brighton & Hove Albion|Brighton and Hove Albion|Brighton'],
+['CHE','Chelsea','切尔西','チェルシー','Chelsea FC','034694','F4F1EA','Chelsea'],
+['COV','Coventry City','考文垂','コヴェントリー','Coventry City FC','59CBE8','1F2A44','Coventry City|Coventry'],
+['CRY','Crystal Palace','水晶宫','クリスタル・パレス','Crystal Palace FC','1B458F','F4F1EA','Crystal Palace|Palace'],
+['EVE','Everton','埃弗顿','エヴァートン','Everton FC','003399','F4F1EA','Everton'],
+['FUL','Fulham','富勒姆','フラム','Fulham FC','F5F5F0','1A1A1A','Fulham'],
+['HUL','Hull City','赫尔城','ハル・シティ','Hull City AFC','F5A12D','1A1A1A','Hull City|Hull'],
+['IPS','Ipswich Town','伊普斯维奇','イプスウィッチ','Ipswich Town FC','3A64A3','F4F1EA','Ipswich Town|Ipswich'],
+['LEE','Leeds United','利兹联','リーズ','Leeds United FC','F7F7F2','1D428A','Leeds United|Leeds'],
+['LIV','Liverpool','利物浦','リヴァプール','Liverpool FC','C8102E','F4F1EA','Liverpool'],
+['MCI','Manchester City','曼城','マンチェスター・シティ','Manchester City FC','6CABDD','1C2C5B','Manchester City|Man City'],
+['MUN','Manchester United','曼联','マンチェスター・ユナイテッド','Manchester United FC','DA291C','F4F1EA','Manchester United|Man United|Man Utd'],
+['NEW','Newcastle United','纽卡斯尔联','ニューカッスル','Newcastle United FC','241F20','41B6E6','Newcastle United|Newcastle'],
+['NFO','Nottingham Forest','诺丁汉森林','ノッティンガム・フォレスト','Nottingham Forest FC','DD0000','F4F1EA',"Nottingham Forest|Nott'm Forest|Forest"],
+['SUN','Sunderland','桑德兰','サンダーランド','Sunderland AFC','EB172B','1A1A1A','Sunderland'],
+['TOT','Tottenham Hotspur','托特纳姆热刺','トッテナム','Tottenham Hotspur FC','F7F7F2','132257','Tottenham Hotspur|Tottenham|Spurs']
 ];
 const clubs=rows.map(([id,en,zh,ja,official,homeKit,awayKit,aliases])=>({id,en,zh,ja,official,homeKit,awayKit,aliases:aliases.split('|')}));
 const source='https://florentfougeres.github.io/OpenFootballBase/data/';
@@ -50,9 +50,9 @@ for(const p of players){
   if(!/[\u3400-\u9fff]/.test(p.zh||''))p.zh=fallback.zh;
   if(!/[\u3040-\u30ff\u3400-\u9fff]/.test(p.ja||''))p.ja=fallback.ja;
 }
-const csv=await fs.readFile(new URL('docs/2026-27-serie-a-fixtures.csv',root),'utf8');
+const csv=await fs.readFile(new URL('docs/2026-27-premier-league-fixtures.csv',root),'utf8');
 let fixtures=csv.trim().split(/\r?\n/).slice(1).map(line=>{const [rd,day,,,home,away]=line.split(',');const h=Feeds.clubID(clubs,home),a=Feeds.clubID(clubs,away);if(!h||!a)throw Error(line);return {id:'26-'+h+'-'+a,home:h,away:a,round:+rd,day,status:'scheduled',kickoff:null,score:null}});
-const open=await get('https://raw.githubusercontent.com/openfootball/football.json/master/2026-27/it.1.json');
+const open=await get('https://raw.githubusercontent.com/openfootball/football.json/master/2026-27/en.1.json');
 fixtures=Feeds.publicFixtures(clubs,fixtures,open,Date.now()/1000);
 const wiki=new URL('https://it.wikipedia.org/w/api.php');wiki.search=new URLSearchParams({action:'query',titles:'Serie A 2026-2027',prop:'revisions',rvprop:'content|ids',rvslots:'main',formatversion:'2',format:'json'});
 const italian=await get(wiki);
