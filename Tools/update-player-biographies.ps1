@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 $resources = Join-Path (Split-Path $PSScriptRoot -Parent) 'Touchline/Resources'
 $roster = Get-Content (Join-Path $resources 'season.json') -Raw | ConvertFrom-Json
 $players = @($roster.players.qid | Where-Object { $_ -match '^Q[1-9]\d*$' } | Sort-Object -Unique)
-$headers = @{ 'User-Agent' = 'SerieAOfflineSeasonSim/0.1 (https://github.com/xiaonan33309-bot/serie-a-offline-season-sim)' }
+$headers = @{ 'User-Agent' = 'SerieAOfflineSeasonSim/0.1 (https://github.com/xiaonan33309-bot/premier-league-offline-season-sim)' }
 $facts = @{}
 $names = [ordered]@{}
 $foot = @{ Q2183543='left'; Q1843233='right'; Q136817382='both' }

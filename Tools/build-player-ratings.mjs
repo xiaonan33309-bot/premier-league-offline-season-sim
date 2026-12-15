@@ -11,7 +11,7 @@ import '../Touchline/Resources/ratings.js';
 import {buildRatings} from './player-ratings.mjs';
 
 const root=new URL('../',import.meta.url),res=f=>JSON.parse(fs.readFileSync(new URL('Touchline/Resources/'+f,root)));
-const agent={'User-Agent':'TouchlineFootball/0.1 (https://github.com/xiaonan33309-bot/serie-a-offline-season-sim; player ratings)'};
+const agent={'User-Agent':'TouchlineFootball/0.1 (https://github.com/xiaonan33309-bot/premier-league-offline-season-sim; player ratings)'};
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 async function get(url,tries=4){
   for(let i=0;;i++){

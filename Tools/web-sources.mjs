@@ -8,7 +8,7 @@
 //   * pages are parsed in memory and only derived numbers are kept.
 //   node Tools/web-sources.mjs --probe   lists what each source allows and answers
 export const agentName='TouchlineFootball';
-const agent={'User-Agent':agentName+'/0.1 (+https://github.com/xiaonan33309-bot/serie-a-offline-season-sim)','Accept-Language':'en,it;q=0.8'};
+const agent={'User-Agent':agentName+'/0.1 (+https://github.com/xiaonan33309-bot/premier-league-offline-season-sim)','Accept-Language':'en,it;q=0.8'};
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 
 // robots.txt: groups of user agents with Allow/Disallow rules; the longest match

@@ -75,7 +75,7 @@ struct HTTP {
         throw GameError.message("clock")
     }
     static func fixtures() async throws -> Payload {
-        try await fetch(URL(string:"https://raw.githubusercontent.com/openfootball/football.json/master/2026-27/it.1.json")!).json()
+        try await fetch(URL(string:"https://raw.githubusercontent.com/openfootball/football.json/master/2026-27/en.1.json")!).json()
     }
     static func calendar() async throws -> (Payload,Date?) {
         try await wikipediaSeason(language:"it",title:"Serie A 2026-2027")
@@ -139,7 +139,7 @@ struct HTTP {
     }
     /// Trained match decision policies are published with the app's source
     /// (Tools/publish-policy.mjs). Only parameters are downloaded, never code.
-    static let policyRoot=URL(string:"https://raw.githubusercontent.com/xiaonan33309-bot/serie-a-offline-season-sim/main/")!
+    static let policyRoot=URL(string:"https://raw.githubusercontent.com/xiaonan33309-bot/premier-league-offline-season-sim/main/")!
     static func policyManifest() async throws -> ModelManifest {
         let data=try await fetch(policyRoot.appendingPathComponent("Models/manifest.json")).json()
         guard data["format"] as? Int==1 else{throw GameError.message("policy")}

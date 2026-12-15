@@ -174,7 +174,7 @@ struct TablesView: View {
     private func value(_ n:Int?) -> String { n.map(String.init) ?? "—" }
 }
 
-/// The places a Serie A finish usually earns. Cup winners and extra UEFA places can
+/// The places a Premier League finish usually earns. Cup winners and extra UEFA places can
 /// move the cut-offs, so the legend calls them the usual places.
 enum LeagueZone: CaseIterable {
     case championsLeague, europaLeague, conferenceLeague, relegation
@@ -817,7 +817,7 @@ struct SettingsView:View{
                 Button(l.hasProvider ? l.tr("更换 Sportmonks 令牌","Change Sportmonks token","Sportmonksトークンを変更"):l.tr("连接 Sportmonks","Connect Sportmonks","Sportmonksに接続")){edit=true}
                 if l.hasProvider{Button(l.tr("断开连接","Disconnect","接続を解除"),role:.destructive){confirmDisconnect=true}}
             }header:{Text(l.tr("可选数据源","Optional data source","任意のデータ提供元"))}footer:{
-                Text(l.tr("默认使用公开赛程和名单，游戏不按场收费。已有意甲数据权限的玩家可以连接 Sportmonks，补充伤停和球员统计。个人令牌保存在本机钥匙串。","Public fixtures and squads are included. The game charges no fee per simulation. If you have Sportmonks Serie A coverage, connect it for injury reports and player statistics. Your token stays in Keychain.","公開日程と選手名簿でプレイでき、試合ごとの料金はかかりません。セリエAを利用できるSportmonksアカウントがあれば、けがや選手成績を取得できます。トークンは端末のキーチェーンに保存されます。"))
+                Text(l.tr("默认使用公开赛程和名单，游戏不按场收费。已有英超数据权限的玩家可以连接 Sportmonks，补充伤停和球员统计。个人令牌保存在本机钥匙串。","Public fixtures and squads are included. The game charges no fee per simulation. If you have Sportmonks Premier League coverage, connect it for injury reports and player statistics. Your token stays in Keychain.","公開日程と選手名簿でプレイでき、試合ごとの料金はかかりません。プレミアリーグを利用できるSportmonksアカウントがあれば、けがや選手成績を取得できます。トークンは端末のキーチェーンに保存されます。"))
             }
             DisclosureGroup(l.tr("本机球员 ID","Local player ID","端末内プレイヤーID")) {
                 if let id=l.localPlayerID {
@@ -830,7 +830,7 @@ struct SettingsView:View{
                 Text(l.tr("无需登录。此 ID 仅在本机关联存档。","No sign-in required. This ID links saves on this device.","ログイン不要。このIDは端末内のセーブデータにのみ使用します。")).font(.footnote).foregroundStyle(.secondary)
             }
             Link(l.tr("隐私政策","Privacy Policy","プライバシーポリシー"),
-                 destination:URL(string:"https://github.com/xiaonan33309-bot/serie-a-offline-season-sim/blob/main/PRIVACY.md")!)
+                 destination:URL(string:"https://github.com/xiaonan33309-bot/premier-league-offline-season-sim/blob/main/PRIVACY.md")!)
             NavigationLink(l.tr("数据与开源许可","Data & open-source notices","データ・ライセンス")){ScrollView{Text((try? Runtime.resource("Notices","txt")) ?? "").font(.footnote).textSelection(.enabled).padding()}.navigationTitle(l.tr("来源","Credits","出典"))}
         }.navigationTitle(l.tr("设置","Settings","設定")).navigationBarTitleDisplayMode(.inline)
         .confirmationDialog(l.tr("断开 Sportmonks？","Disconnect Sportmonks?","Sportmonksの接続を解除しますか？"),isPresented:$confirmDisconnect,titleVisibility:.visible){

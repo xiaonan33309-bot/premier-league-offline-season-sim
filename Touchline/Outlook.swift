@@ -115,9 +115,9 @@ struct ForecastPanel: View {
     }
     private func basis(_ forecast: MatchForecast) -> String {
         let date = forecast.asOf ?? "—"
-        return l.tr("动态攻防评分模型，依据 \(date) 前的意甲和意乙赛果。模拟结果仍有随机性。",
-                    "Dynamic attack and defence ratings from Serie A and Serie B results before \(date). Simulations still vary.",
-                    "\(date)までのセリエA・Bの結果に基づく攻守レーティング。シミュレーション結果には偶然性があります。")
+        return l.tr("动态攻防评分模型，依据 \(date) 前的英超和英冠赛果。模拟结果仍有随机性。",
+                    "Dynamic attack and defence ratings from Premier League and Championship results before \(date). Simulations still vary.",
+                    "\(date)までのプレミアリーグ・チャンピオンシップの結果に基づく攻守レーティング。シミュレーション結果には偶然性があります。")
     }
 }
 
@@ -162,9 +162,9 @@ struct PowerRankingView: View {
                     .accessibilityElement(children: .combine)
                 }
             } header: {
-                Text(l.tr("实力指数 = (进攻 − 防守) × 100，0 为意甲平均水平。每有新赛果就会重新计算。",
-                          "Rating = (attack − defence) × 100; 0 is a Serie A average side. It is recalculated after every result.",
-                          "指数＝（攻撃−守備）×100。0がセリエAの平均。新しい結果ごとに再計算します。"))
+                Text(l.tr("实力指数 = (进攻 − 防守) × 100，0 为英超平均水平。每有新赛果就会重新计算。",
+                          "Rating = (attack − defence) × 100; 0 is a Premier League average side. It is recalculated after every result.",
+                          "指数＝（攻撃−守備）×100。0がプレミアリーグの平均。新しい結果ごとに再計算します。"))
                     .font(.caption).textCase(nil).foregroundStyle(Ink.quiet)
             } footer: {
                 if let through = l.outlook?.through {
