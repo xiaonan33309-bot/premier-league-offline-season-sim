@@ -7,8 +7,9 @@ const compressors = { ZSTD: input => decompress(input) };
 export const competition = 'ENG-PL';
 export async function readLeagueSquads(buffer) {
   const rows = await parquetReadObjects({file: buffer, compressors,
-    columns: ['competition','club','player','player_qid','shirt_number','position','stint','stint_date','source_title','source_revid']});
-  return rows.filter(r => r.competition === competition).map(r => ({
+    columns: ['competition','club','player','player_qid','shirt_number','position','stint','stint_date','source_title','source_revid','source_section']});
+  // Some club articles list their coaching staff in a table the open file reads as a squad.
+  return rows.filter(r => r.competition === competition && !/staff|coach/i.test(r.source_section || '')).map(r => ({
     club: r.club, name: r.player, qid: r.player_qid || null, number: r.shirt_number == null ? null : Number(r.shirt_number),
     role: r.position, stint: r.stint, since: r.stint_date == null ? null : String(r.stint_date),
     source: r.source_title, revision: String(r.source_revid ?? '')

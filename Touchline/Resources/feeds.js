@@ -27,11 +27,13 @@ function birthDate(value){
   const stamp=Date.parse(value+'T00:00:00Z');
   return Number.isFinite(stamp)&&new Date(stamp).toISOString().slice(0,10)===value?value:null;
 }
+// A label can carry a disambiguation ("ハイアン (2006年生のサッカー選手)"); the name is the part before it.
+const bareLabel=value=>typeof value==='string'?value.replace(/\s*[（(][^()（）]*[)）]\s*$/,'').trim():value;
 function chineseLabel(labels,tags){
-  return tags.map(tag=>labels[tag]?.value).find(name=>name&&/[\u3400-\u9fff]/.test(name));
+  return tags.map(tag=>bareLabel(labels[tag]?.value)).find(name=>name&&/[\u3400-\u9fff]/.test(name));
 }
 function localized(players,entities){
-  return players.map(p=>{const labels=entities[p.qid]?.labels||{},ja=labels.ja?.value;
+  return players.map(p=>{const labels=entities[p.qid]?.labels||{},ja=bareLabel(labels.ja?.value);
     return {...p,en:labels.en?.value||p.en,zh:chineseLabel(labels,['zh-cn','zh-hans','zh'])||p.zh,
       zhHant:chineseLabel(labels,['zh-hant','zh-tw','zh-hk'])||p.zhHant,ja:ja&&/[\u3040-\u30ff\u3400-\u9fff]/.test(ja)?ja:p.ja};
   });
@@ -44,7 +46,7 @@ function publicPlayers(clubs,rows,entities,previous){
     const get=k=>labels[k]?.value;
     const zh=chineseLabel(labels,['zh-cn','zh-hans','zh'])||prior.zh;
     const zhHant=chineseLabel(labels,['zh-hant','zh-tw','zh-hk'])||prior.zhHant;
-    const ja=[get('ja'),prior.ja].find(v=>v&&/[\u3040-\u30ff\u3400-\u9fff]/.test(v));
+    const ja=[bareLabel(get('ja')),prior.ja].find(v=>v&&/[\u3040-\u30ff\u3400-\u9fff]/.test(v));
     const sameClub=prior.club===club;
     const p={...prior,id,club,en:get('en')||prior.en||r.name,zh:zh||null,zhHant,ja:ja||null,original:r.name,qid:r.qid,number:r.number,role:r.role||(sameClub?prior.role:null)||'UNK',source:r.source,revision:r.revision,
       availability:sameClub?(prior.availability||'unknown'):'unknown',reason:sameClub?prior.reason:null,availabilityUpdatedAt:sameClub?prior.availabilityUpdatedAt:null,
