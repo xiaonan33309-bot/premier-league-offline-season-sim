@@ -13,33 +13,33 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 W, H = 1320, 2868
-PURPLE = (38, 6, 82)
-VIOLET = (92, 18, 150)
-MAGENTA = (226, 22, 132)
-MINT = (110, 240, 160)
+PURPLE = (55, 0, 60)
+VIOLET = (80, 10, 120)
+MAGENTA = (233, 0, 82)
+MINT = (4, 245, 255)
 WHITE = (255, 255, 255)
 
 COPY = {
     "en-US": [
-        ("YOUR XI.", "EVERY MATCHDAY.", "Manage a club through the real 2026/27 season", "StorePitch"),
+        ("YOUR XI.", "EVERY MATCHDAY.", "Manage a club through the real 2026/27 season", "StoreHome"),
         ("PICK THE", "STARTING XI", "Set the formation, then lead your team out", "StoreLineup"),
         ("WATCH IT", "PLAY OUT LIVE", "Numbered players, live commentary, two real halves", "StorePitch"),
         ("EVERY SHOT.", "EVERY PASS.", "Full match reports with simulated expected goals", "StoreReport"),
-        ("100%", "OFFLINE", "No login, no ads. The whole match runs on your iPhone", "StoreLineup"),
+        ("CHANGE SHAPE", "MID-MATCH", "Swap players and formations live. No login, no ads", "StoreFormation"),
     ],
     "zh-Hans": [
-        ("你的首发", "每轮都由你定", "按 2026/27 真实英超赛程执教一支球队", "StorePitch"),
+        ("你的首发", "每轮都由你定", "按 2026/27 真实英超赛程执教一支球队", "StoreHome"),
         ("排出", "首发十一人", "选好阵型，带队走上球场", "StoreLineup"),
         ("比赛实时", "在眼前上演", "号码球员跑位、实时解说、真实时长的上下半场", "StorePitch"),
         ("每次射门", "每脚传球", "完整赛后报告，含模拟预期进球", "StoreReport"),
-        ("完全", "单机离线", "免登录、无广告，整场比赛都在 iPhone 上计算", "StoreLineup"),
+        ("随时变阵", "临场换人", "拖动球员调整位置，免登录、无广告", "StoreFormation"),
     ],
     "ja": [
-        ("君の11人で", "全節を戦え", "2026/27 シーズンの実際の日程でクラブを指揮", "StorePitch"),
+        ("君の11人で", "全節を戦え", "2026/27 シーズンの実際の日程でクラブを指揮", "StoreHome"),
         ("先発11人を", "選び抜け", "フォーメーションを決めてピッチへ", "StoreLineup"),
         ("試合が", "目の前で動く", "背番号付きの選手、実況、実時間の前後半", "StorePitch"),
         ("全シュート", "全パスを分析", "シミュレーション xG 付きの詳細レポート", "StoreReport"),
-        ("完全", "オフライン", "ログイン不要・広告なし。試合はすべて iPhone 上で計算", "StoreLineup"),
+        ("試合中に", "布陣を変更", "ドラッグで交代と配置変更。ログイン不要・広告なし", "StoreFormation"),
     ],
 }
 
