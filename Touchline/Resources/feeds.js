@@ -66,7 +66,7 @@ function openPlayers(club,roster,previous){
   const known=new Map(previous.filter(p=>p.club===club).map(p=>[p.id,p]));
   return roster.filter(p=>p.club===club).map(p=>{
     const prior=known.get(p.id)||{};
-    if(!p.en||!p.id||!p.source?.includes('2026-2027')||!/^\d+$/.test(p.revision||''))throw Error('roster');
+    if(!p.en||!p.id||!seasonArticle(p.source)||!/^\d+$/.test(p.revision||''))throw Error('roster');
     // Only the open season registration and stable biographical fields are evidence.
     // Cached subscription statistics and absences have no observation time in older saves.
     return {id:p.id,club,en:prior.en||p.en,original:p.original,zh:prior.zh||p.zh,zhHant:prior.zhHant||p.zhHant,ja:prior.ja||p.ja,
@@ -154,6 +154,33 @@ function publicFixtures(clubs,base,doc,now){
 }
 // Parse the published leaders, including tied rows. Never turn an incomplete
 // response, unrelated season or empty table into a replacement for cached data.
+// The English season article keeps "Top scorers" (and, once editors add it, "Top
+// assists") under "Season statistics", dated by its {{updated}} template.
+const englishMonths='january february march april may june july august september october november december'.split(' ');
+function englishDate(text){
+  const m=/(\d{1,2})\s+([A-Za-z]+)\s+(20\d\d)/.exec(text||'');
+  const month=m?englishMonths.indexOf(m[2].toLowerCase())+1:0;
+  return m&&month?m[3]+'-'+String(month).padStart(2,'0')+'-'+String(+m[1]).padStart(2,'0'):null;
+}
+// Table cells of a wikitable row ("| a || b" and "| attrs | value"), header cells left out.
+function tableCells(row){
+  const cells=[];
+  for(const line of row.split(/\r?\n/)){
+    if(!/^\|(?![-}+])/.test(line))continue;
+    for(const raw of line.slice(1).split('||')){
+      let depth=0,cut=-1;
+      for(let i=0;i<raw.length;i++){
+        const two=raw.slice(i,i+2);
+        if(two==='[['||two==='{{'){depth++;i++;continue}
+        if((two===']]'||two==='}}')&&depth){depth--;i++;continue}
+        if(raw[i]==='|'&&!depth){cut=i;break}
+      }
+      const attrs=cut>=0?raw.slice(0,cut):'',value=(cut>=0?raw.slice(cut+1):raw).trim();
+      cells.push({attrs,value,rowspan:Number(/rowspan\s*=\s*"?(\d+)/i.exec(attrs)?.[1]||1)});
+    }
+  }
+  return cells;
+}
 function publicLeaders(stat,clubs,players,document){
   const page=document?.query?.pages?.[0],revision=page?.revisions?.[0];
   const text=revision?.slots?.main?.content?.replace(/<!--[\s\S]*?-->/g,'');
@@ -163,8 +190,7 @@ function publicLeaders(stat,clubs,players,document){
     const club=clubID(clubs,clubName.trim()),key=norm(name);
     if(!club||!key||!Number.isInteger(count)||count<1||count>100)throw Error('source');
     const squad=players.filter(p=>p.club===club);
-    const aliases={'tasosdouvikas':'anastasiosdouvikas'};
-    const exact=squad.filter(p=>[p.en,p.original].some(s=>norm(s)===(aliases[key]||key)));
+    const exact=squad.filter(p=>[p.en,p.original].some(s=>norm(s)===key));
     const alternatives=exact.length?exact:squad.filter(p=>[p.en,p.original].some(s=>{
       const candidate=norm(s);
       return candidate && Math.min(candidate.length,key.length)>=6 && (candidate.includes(key)||key.includes(candidate));
@@ -174,76 +200,83 @@ function publicLeaders(stat,clubs,players,document){
     if(seen.has(id))throw Error('source');
     seen.add(id);rows.push({id,en:p?.en||name,zh:p?.zh||null,ja:p?.ja||null,count});
   }
-  let year,month,day;
-  if(stat==='goals'&&page.title==='Serie A 2026-2027'){
-    const section=text.split(/====\s*Classifica marcatori\s*====/)[1]?.split(/^==/m)[0]||'';
-    const date=section.match(/Aggiornata? al\s+(\d{1,2})[º°]?\s+(\w+)\s+(20\d\d)/i);
-    if(!date)throw Error('source');
-    year=+date[3];month='gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre'.split(' ').indexOf(date[2].toLowerCase())+1;day=+date[1];
-    for(const row of section.matchAll(/\{\{Classifica marcatori\|([^{}]+)\}\}/gi)){
-      const fields=row[1],player=fields.match(/(?:^|\|)nome=\[\[([^\]]+)\]\]/),club=fields.match(/(?:^|\|)squadra=([^|]+)/),n=fields.match(/(?:^|\|)reti=(\d+)(?:\||$)/);
-      if(!player||!club||!n)throw Error('source');
-      add(player[1].split('|').at(-1).replace(/\s*\([^)]*\)$/,'').trim(),club[1],+n[1]);
+  if(page.title!=='2026–27 Premier League'||!['goals','assists'].includes(stat))throw Error('source');
+  const stats=text.split(/^==\s*Season statistics\s*==[ \t]*$/m)[1]?.split(/^==[^=]/m)[0]||'';
+  const through=englishDate(/\{\{\s*updated\s*\|([^{}]*)\}\}/i.exec(stats)?.[1]);
+  const heading=stat==='goals'?/^===\s*Top (?:goal)?scorers\s*===[ \t]*$/im:/^===\s*Top assist(?:s|ers|-providers)\s*===[ \t]*$/im;
+  const at=heading.exec(stats);
+  if(!through||!at)throw Error('source');
+  const table=stats.slice(at.index+at[0].length).split(/^\|\}/m)[0];
+  let count=0,ties=0;
+  for(const row of table.split(/^\|-.*$/m).slice(1)){
+    const cells=tableCells(row),index=cells.findIndex(c=>/\[\[/.test(c.value));
+    if(index===-1)continue;
+    const player=/\[\[([^\]]+)\]\]/.exec(cells[index].value),team=plainName(cells[index+1]?.value||'');
+    const value=cells[index+2];
+    if(value){
+      if(ties>0||!/^\d+$/.test(value.value))throw Error('source');
+      count=+value.value;ties=value.rowspan;
     }
-  }else if(stat==='assists'&&page.title==='2026–2027-es olasz labdarúgó-bajnokság (első osztály)'){
-    const stats=text.split(/==\s*Statisztikák\s*==/)[1]||'';
-    const date=stats.match(/Utoljára frissítve:\s*(20\d\d)\.\s*([^\s]+)\s+(\d{1,2})\./i);
-    if(!date)throw Error('source');
-    year=+date[1];month='január február március április május június július augusztus szeptember október november december'.split(' ').indexOf(date[2].toLowerCase())+1;day=+date[3];
-    const table=stats.split(/===\s*Gólpasszok\s*===/)[1]?.split('|}')[0]||'';
-    let count=0,ties=0;
-    for(const row of table.split(/^\|-.*$/m)){
-      const lines=row.trim().split(/\r?\n/),index=lines.findIndex(l=>l.startsWith('|')&&l.includes('[['));
-      if(index===-1)continue;
-      const player=lines[index].match(/\[\[([^\]]+)\]\]/);
-      const team=lines[index+1]?.split('|').at(-1)?.trim();
-      const value=lines[index+2]?.trim().match(/^\|(?:rowspan="(\d+)"\s*\|)?\s*(\d+)\s*$/i);
-      if(value){if(ties>0)throw Error('source');count=+value[2];ties=+(value[1]||1)}
-      if(!player||!team||ties--<1)throw Error('source');
-      add(player[1].split('|').at(-1).replace(/\s*\([^)]*\)$/,'').trim(),team,count);
-    }
-    if(ties!==0)throw Error('source');
-  }else{throw Error('source')}
-  const through=String(year)+'-'+String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0');
+    if(!player||!team||ties--<1)throw Error('source');
+    add(player[1].split('|').at(-1).replace(/\s*\([^)]*\)$/,'').trim(),team,count);
+  }
+  if(ties!==0)throw Error('source');
   if(!validMatchDate(through)||!rows.length)throw Error('source');
   return {through,revision:revision.revid,rows};
 }
 const finalStates=new Set(['FT','AET','FT_PEN','AWARDED','WO','WALKOVER']);
-// Italian club-season matchboxes list scorers for both teams. Only use the
-// league section and require an independently recorded final score and round.
+// Club season articles on English Wikipedia ("2026–27 Arsenal F.C. season").
+const seasonArticle=title=>/^2026–27 .+ season$/.test(String(title||''));
+const articleClubs=players=>new Map(players.filter(p=>seasonArticle(p.source)).map(p=>[p.source,p.club]));
+// The "Premier League" section of a club season article: its matchboxes
+// ({{Football box collapsible}}), one field per parameter.
+function leagueBoxes(text){
+  const head=/^(={2,3})[ \t]*Premier League[ \t]*\1[ \t]*\r?$/im.exec(text);
+  if(!head)return [];
+  const nextHeading=new RegExp('^={1,'+head[1].length+'}(?!=)','m');
+  const section=text.slice(head.index+head[0].length).split(nextHeading,1)[0];
+  const boxes=[];
+  for(const box of section.matchAll(/\{\{\s*football box(?: collapsible)?[ \t]*\r?\n([\s\S]*?)^\}\}/gim)){
+    const fields={};
+    for(const field of box[1].matchAll(/^\|[ \t]*(\w+)[ \t]*=[ \t]*([\s\S]*?)(?=^\||$(?![\s\S]))/gm))fields[field[1].toLowerCase()]=field[2].trim();
+    boxes.push(fields);
+  }
+  return boxes;
+}
+function boxClub(clubs,value){
+  const link=/\[\[([^|\]]+)(?:\|([^\]]+))?\]\]/.exec(value||'');
+  for(const name of link?[link[1].replace(/ \([^)]*\)$/,''),link[2]||link[1]]:[(value||'').trim()]){
+    const id=clubID(clubs,name.trim());
+    if(id)return id;
+  }
+  return null;
+}
+const boxRound=value=>Number(plainName(value).replace(/^(?:matchday|round|week)\s*/i,''));
+const boxScore=value=>/^(\d{1,2})\s*[–−-]\s*(\d{1,2})$/.exec(plainName(value||'').replace(/\s*\(.*\)$/,''));
+// English club-season matchboxes list each side's scorers (with own goals under the side they
+// counted for). Only use the league section and require the stored final score and round.
 function publicMatchReports(clubs,fixtures,players,document){
   const result={},byPair=new Map(fixtures.filter(f=>f.status==='final'&&f.score?.length===2).map(f=>[f.home+'-'+f.away,f]));
-  const sourceClubs=new Map(players.filter(p=>p.source?.endsWith(' 2026-2027')).map(p=>[p.source,p.club]));
+  const sourceClubs=articleClubs(players);
   const squads=new Map(clubs.map(c=>[c.id,players.filter(p=>p.club===c.id)]));
   for(const page of document?.query?.pages||[]){
     const revision=page.revisions?.[0],owner=sourceClubs.get(page.title);
     if(!owner||!Number.isSafeInteger(revision?.revid)||typeof revision.slots?.main?.content!=='string')continue;
     const text=revision.slots.main.content.replace(/<!--[\s\S]*?-->/g,'');
-    const head=/^(={2,3})[ \t]*Serie A[ \t]*\1[ \t]*\r?$/im.exec(text);
-    if(!head)continue;
-    const nextHeading=new RegExp('^={1,'+head[1].length+'}(?!=)','m');
-    const section=text.slice(head.index+head[0].length).split(nextHeading,1)[0];
-    for(const box of section.split(/\{\{\s*Incontro di club\s*\r?\n/i).slice(1)){
-      const content=box.split(/^\s*\}\}\s*$/m,1)[0];
-      const fields={};
-      for(const match of content.matchAll(/\|[ \t]*(Squadra [12]|Punteggio [12]|Marcatori [12]|Turno|Referto)[ \t]*=[ \t]*([^\n\r]*?)(?=\|[ \t]*(?:Marcatori [12]|Sfondo)[ \t]*=|\r?$)/gim)){
-        fields[match[1].toLowerCase()]=match[2].trim();
-      }
-      const home=clubID(clubs,fields['squadra 1']),away=clubID(clubs,fields['squadra 2']);
-      const f=byPair.get(home+'-'+away);
-      if(!f||![home,away].includes(owner)||Number(/^(\d+)\s*[ªa°]?\s*giornata$/i.exec(fields.turno)?.[1])!==f.round)continue;
-      const scores=[fields['punteggio 1'],fields['punteggio 2']];
-      if(scores.some((score,i)=>!/^\d{1,2}$/.test(score)||Number(score)!==f.score[i]))continue;
+    for(const fields of leagueBoxes(text)){
+      const home=boxClub(clubs,fields.team1),away=boxClub(clubs,fields.team2);
+      const f=byPair.get(home+'-'+away),score=boxScore(fields.score);
+      if(!f||![home,away].includes(owner)||boxRound(fields.round)!==f.round||!score||+score[1]!==f.score[0]||+score[2]!==f.score[1])continue;
       const events=[];
       let complete=true;
       for(const [side,club] of [home,away].entries()){
-        const goals=goalsInBox(fields['marcatori '+(side+1)]||'',club,side===0?away:home,squads);
+        const goals=goalsInBox(fields['goals'+(side+1)]||'',club,side===0?away:home,squads);
         if(!goals||goals.length!==f.score[side]){complete=false;break}
         events.push(...goals);
       }
       if(!complete||(result[f.id]?.revision||0)>=revision.revid)continue;
-      const ref=fields.referto||'';
-      const officialURL=/^https:\/\/(?:www\.)?legaseriea\.it\/(?:[^?#\s<>|[\]{}]+\/)*[^?#\s<>|[\]{}]*$/i.test(ref)?ref:null;
+      const ref=plainName(fields.report||'').split(/\s/)[0];
+      const officialURL=/^https:\/\/(?:www\.)?premierleague\.com\/(?:[^?#\s<>|[\]{}]+\/)*[^?#\s<>|[\]{}]*$/i.test(ref)?ref:null;
       events.sort((a,b)=>a.minute-b.minute||(a.added||0)-(b.added||0));
       result[f.id]={score:f.score,events,article:page.title,revision:revision.revid,officialURL};
     }
@@ -253,68 +286,52 @@ function publicMatchReports(clubs,fixtures,players,document){
 function goalsInBox(field,club,opponent,squads){
   if(!field)return [];
   const events=[];
-  for(const item of field.split(/<br\s*\/?\s*>/i).map(v=>v.trim()).filter(Boolean)){
-    const names=[...item.matchAll(/\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g)];
-    const goals=[...item.matchAll(/\{\{\s*goa?l\s*\|([^{}]+)\}\}/gi)];
-    if(names.length!==1||!goals.length)return null;
-    const player=names[0][1].replace(/\s*\([^()]*\)\s*$/,'').trim();
+  for(const item of field.split(/<br\s*\/?\s*>|\r?\n/i).map(v=>v.replace(/<ref\b[^>]*\/>|<ref\b[^>]*>[\s\S]*?<\/ref>/gi,'').replace(/^\s*\*+\s*/,'').trim()).filter(Boolean)){
+    const goals=[...item.matchAll(/\{\{\s*goal\s*\|([^{}]+)\}\}/gi)];
+    if(!goals.length)continue;
+    const before=item.slice(0,item.indexOf('{{')).trim();
+    const names=[...before.matchAll(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g)];
+    const plain=plainName(before);
+    if(names.length>1||!plain)return null;
+    const player=names.length?names[0][1].replace(/\s*\([^()]*\)\s*$/,'').trim():plain;
+    const shown=names.length?(names[0][2]||player).trim():plain;
     for(const goal of goals){
       const parts=goal[1].split('|').map(v=>v.trim().toLowerCase().replace(/\.$/,''));
       for(let i=0;i<parts.length;i+=2){
-        const time=/^(\d{1,2})(?:\s*\+\s*(\d{1,2}))?$/.exec(parts[i]);
-        const marker=parts[i+1]||'';
-        if(!time||+time[1]<1||+time[1]>90||(time[2]&&![45,90].includes(+time[1]))||!['','rig','r','aut','a'].includes(marker))return null;
-        const kind=['rig','r'].includes(marker)?'penalty':['aut','a'].includes(marker)?'ownGoal':'goal';
-        const candidates=(squads.get(kind==='ownGoal'?opponent:club)||[]).filter(p=>
-          playerArticleIDs[player]===p.id||[p.original,p.en].some(s=>s&&norm(s)===norm(player)));
-        events.push({club,player,playerID:candidates.length===1?candidates[0].id:null,minute:+time[1],added:time[2]?+time[2]:null,kind});
+        if(!parts[i]&&i===parts.length-1)break;
+        const time=/^(\d{1,3})(?:\s*\+\s*(\d{1,2}))?['′]?$/.exec(parts[i]);
+        const marker=(parts[i+1]||'').replace(/\./g,'');
+        if(!time||+time[1]<1||+time[1]>90||(time[2]&&![45,90].includes(+time[1]))||!['','pen','p','og'].includes(marker))return null;
+        const kind=['pen','p'].includes(marker)?'penalty':marker==='og'?'ownGoal':'goal';
+        const squad=squads.get(kind==='ownGoal'?opponent:club)||[];
+        const exact=squad.filter(p=>[p.original,p.en].some(s=>s&&norm(s)===norm(player)));
+        const found=exact.length?(exact.length===1?exact[0]:null):matchPlayer(player,squad)||matchPlayer(shown,squad);
+        events.push({club,player,playerID:found?.id??null,minute:+time[1],added:time[2]?+time[2]:null,kind});
       }
     }
   }
   return events;
 }
-// Italian Wikipedia pageprops.wikibase_item for article titles which differ
-// from the registration spelling. A matching club and player ID are required.
-const playerArticleIDs={'Tasos Douvikas':'Q55357101','Pio Esposito':'Q119237165',
-  'André-Frank Anguissa':'Q21039587','Éderson José dos Santos Lourenço da Silva':'Q59150057'};
+// The results grid of the English season article ("2026–27 Premier League"): one
+// |match_HOME_AWAY=score per pairing; |update= dates the last results entered. Dates
+// and kickoff times are the schedule's own; this only attests finished scores.
 function communityCalendar(clubs,base,wiki,now){
   const page=wiki.query?.pages?.[0], content=page?.revisions?.[0]?.slots?.main?.content;
-  if(typeof content!=='string'||page.title!=='Serie A 2026-2027')throw Error('source');
-  const text=content.split(/===\s*Calendario\s*===/)[1];if(!text)throw Error('source');
-  const months=['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'];
-  const mapped=new Map(base.map(f=>[f.home+'-'+f.away,f]));let round=0,date=null,seen=0;
-  for(const sourceLine of text.split(/\r?\n/)){
-    const line=sourceLine.replace(/<ref\b[^>]*\/>|<ref\b[^>]*>[\s\S]*?<\/ref>/gi,'');
-    const head=line.match(/'''(\d+)ª giornata'''/);if(head){round=Number(head[1]);date=null;continue}
-    if(!round||!line.startsWith('|')||!line.includes('||'))continue;
-    const parts=line.split('||').map(v=>v.replace(/^\|/,'').trim());
-    const dateCell=parts.length===3?parts.shift():null;
-    if(dateCell!==null){
-      const md=dateCell.split('|').at(-1).trim().match(/^(\d{1,2})[º°]?\s+([a-z]{3})\.?$/i);
-      date=md&&months.includes(md[2])?[Number(md[1]),months.indexOf(md[2])]:null;
-    }
-    if(parts.length!==2)continue;
-    const names=parts[0].split('-');if(names.length!==2)continue;
-    const key=names.map(s=>clubID(clubs,s.trim())).join('-'),f=mapped.get(key);
-    if(!f||f.round!==round)continue;seen++;
-    const score=parts[1].match(/^(\d{1,2})\s*[-–]\s*(\d{1,2})$/),time=parts[1].match(/^(\d{1,2}):(\d{2})$/);
-    if(!date)continue;
-    const [day,month]=date,year=month>=6?2026:2027;
-    const dayUTC=Date.UTC(year,month,day)/1000;
-    const calendarDay=new Date(dayUTC*1000).toISOString().slice(0,10);
-    if(new Date(dayUTC*1000).getUTCDate()!==day)continue;
-    if(f.providerID&&f.status==='final')continue;
-    if(score&&dayUTC<=now+3600){
-      // A published result on a corrected date invalidates an older provider's kickoff.
-      const oldDay=f.kickoff?new Date((f.kickoff+7200)*1000).toISOString().slice(0,10):null;
-      const dayKey=new Date(dayUTC*1000).toISOString().slice(0,10);
-      mapped.set(key,{...f,calendarDay,kickoff:oldDay===dayKey?f.kickoff:null,status:'final',score:[+score[1],+score[2]]});continue;
-    }
-    if(f.providerID && (f.status==='live'||f.status==='postponed'))continue;
-    if(time&&f.status!=='final'&&+time[1]<24&&+time[2]<60){
-      const kickoff=leagueTime(year,month,day,+time[1],+time[2]);
-      mapped.set(key,{...f,day:calendarDay,calendarDay,kickoff,status:'scheduled'});
-    }else if(!score&&f.status!=='final'&&!f.providerID)mapped.set(key,{...f,day:calendarDay,calendarDay,kickoff:null,status:/rinv|sosp|annull/i.test(parts[1])?'postponed':'unconfirmed'});
+  if(typeof content!=='string'||page.title!=='2026–27 Premier League')throw Error('source');
+  const text=content.replace(/<!--[\s\S]*?-->/g,'').replace(/<ref\b[^>]*\/>|<ref\b[^>]*>[\s\S]*?<\/ref>/gi,'');
+  const updated=englishDate(/^\|\s*update\s*=\s*([^\n|]*)$/m.exec(text)?.[1]);
+  const codes=new Map();
+  for(const m of text.matchAll(/^\|\s*name_([A-Z0-9]{2,4})\s*=\s*(.+)$/gm)){const id=boxClub(clubs,m[2].trim());if(id)codes.set(m[1],id)}
+  const mapped=new Map(base.map(f=>[f.home+'-'+f.away,f]));let seen=0;
+  for(const m of text.matchAll(/^\|\s*match_([A-Z0-9]{2,4})_([A-Z0-9]{2,4})\s*=[ \t]*(.*)$/gm)){
+    const key=codes.get(m[1])+'-'+codes.get(m[2]),f=mapped.get(key);
+    if(!f)continue;seen++;
+    const score=boxScore(m[3]);
+    if(!score||!updated||f.providerID&&f.status==='final')continue;
+    // A result entered before the scheduled day was played earlier: date it by the update.
+    const calendarDay=validMatchDate(f.day)&&f.day<=updated?f.day:updated;
+    if(Date.parse(calendarDay+'T00:00:00Z')/1000>now+3600)continue;
+    mapped.set(key,{...f,calendarDay,status:'final',score:[+score[1],+score[2]]});
   }
   if(seen<Math.min(10,base.length))throw Error('source');
   return Array.from(mapped.values());
@@ -605,13 +622,6 @@ function teamForm(f,fixtures,clubs,asOf,season){
     return {attack:adjust(gf,expectedFor),defence:adjust(ga,expectedAgainst),games,run};
   });
 }
-// Season player statistics from public Wikipedia season articles. The Italian
-// club articles keep a "Statistiche dei giocatori" table (per competition:
-// appearances, goals - conceded for keepers, shown negative - yellow and red
-// cards); English club articles add starts and substitute appearances under
-// "Appearances and goals". Published assist leaders add assists. Both pages are
-// already downloaded for match reports. Rows are matched to the registered
-// squads by club and name. Minutes are estimated from starts and appearances.
 const nameTokens=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase()
   .replace(/ø/g,'o').replace(/ß/g,'ss').replace(/ı/g,'i').replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(Boolean);
 function matchPlayer(name,candidates){
@@ -642,107 +652,82 @@ function templateBlock(text,name){
   return null;
 }
 const plainName=value=>String(value||'').replace(/\[\[(?:[^|\]]*\|)?([^\]]+)\]\]/g,'$1').replace(/<ref[\s\S]*?(<\/ref>|\/>)/g,'').replace(/''+/g,'').trim();
-function italianStatistics(text){
-  const block=templateBlock(text,'Statistiche dei giocatori');
-  if(!block)return [];
-  const comps=[...block.matchAll(/\|\s*Competizione(\d+)\s*=\s*([^\n|]+)/gi)].map(m=>({n:Number(m[1]),name:m[2].trim()}));
-  const league=comps.find(c=>/^serie a$/i.test(c.name));
-  if(!league)return [];
-  const rows=[];
-  for(const m of block.matchAll(/\{\{\s*Sortname\s*\|([^}]*)\}\}\s*\{\{\s*Sommastat\s*\|([^}]*)\}\}/gi)){
-    const parts=m[1].split('|').map(x=>x.trim()).filter(x=>!/^nolink\s*=/.test(x));
-    const name=plainName(parts[2]||[parts[0],parts[1]].filter(Boolean).join(' '));
-    const nums=m[2].split('|').map(x=>Number(x.trim()));
-    const g=nums.slice((league.n-1)*4,league.n*4);
-    if(g.length<2||!g.slice(0,2).every(Number.isFinite))continue;
-    rows.push({name,apps:g[0],goals:g[1],yellow:Number.isFinite(g[2])?g[2]:null,red:Number.isFinite(g[3])?g[3]:null});
-  }
-  return rows;
-}
-// Splits template parameters on top-level "|" (links and nested templates keep theirs).
-function templateParams(body){
-  const out=[];let depth=0,cur='';
-  for(let i=0;i<body.length;i++){
-    const two=body.slice(i,i+2);
-    if(two==='[['||two==='{{'){depth++;cur+=two;i++;continue}
-    if((two===']]'||two==='}}')&&depth){depth--;cur+=two;i++;continue}
-    if(body[i]==='|'&&!depth){out.push(cur);cur='';continue}
-    cur+=body[i];
-  }
-  out.push(cur);
-  return Object.fromEntries(out.map(x=>{const k=x.indexOf('=');return k<0?null:[x.slice(0,k).trim().toLowerCase(),x.slice(k+1).trim()]}).filter(Boolean));
-}
 const linkTitle=value=>/\[\[([^|\]#]+)/.exec(String(value||''))?.[1].trim()||null;
-const squadRoles={P:'GK',D:'DF',C:'MF',A:'FW',GK:'GK',DF:'DF',MF:'MF',FW:'FW'};
-// Who left during the season by the club page's transfer tables (Calciomercato): the last
-// table that names a player decides, so a summer loan out after a loan return counts as gone.
+// Who left during the season by the club page's transfer tables: the last table that
+// names a player decides, so a loan out after a loan return counts as gone.
 function transferStates(text){
-  const head=/^==\s*Calciomercato\s*==[ \t]*$/im.exec(text);
   const states=new Map();
-  if(!head)return states;
-  const section=text.slice(head.index+head[0].length).split(/^==[^=]/m,1)[0];
   let mode=null;
-  for(const line of section.split('\n')){
-    if(/Acquisti|Arrivi/i.test(line)&&/^\s*!/.test(line)){mode='in';continue}
-    if(/Cessioni|Partenze/i.test(line)&&/^\s*!/.test(line)){mode='out';continue}
+  for(const line of text.split('\n')){
+    const head=/^(={2,4})\s*(.*?)\s*\1\s*$/.exec(line);
+    if(head){mode=/\bout\b|\bdepartures?\b|\breleased\b/i.test(head[2])?'out':/\bin\b|\barrivals?\b/i.test(head[2])?'in':null;continue}
     if(!mode||!/^\s*\|/.test(line))continue;
     for(const m of line.matchAll(/\[\[([^\]]+)\]\]/g)){
       const name=plainName('[['+m[1]+']]');
-      if(/^(Calcio|File:|Immagine:)/i.test(name))continue;
+      if(/^(File:|Image:)/i.test(name))continue;
       states.set(nameTokens(name).join(''),mode);
     }
   }
   return states;
 }
-// Players the open squad file misses, from the it.wikipedia club season pages the app
-// already reads: the squad template ("Calciatore in rosa") and the Serie A appearance
-// table. Italic names were sold during the season and are skipped, like players whose last
-// transfer row is a sale. Rows come back in the open squad file's shape (publicPlayers),
-// with the linked article title so the caller can look up the Wikidata item.
-function wikiSquadRows(clubs,players,italian){
-  const sourceClubs=new Map(players.filter(p=>p.source?.endsWith(' 2026-2027')).map(p=>[p.source,p.club]));
+// Squad and appearance tables of an English club season article: rows with a position
+// cell (GK, DF, MF, FW) followed by one linked player. The first number cell before the
+// position is the squad number; the cell after the player is the Premier League column
+// ("apps" or "starts+subs" in most club articles). Italic or daggered names left the club.
+const lineOfPosition={GK:'GK',DF:'DF',CB:'DF',LB:'DF',RB:'DF',LWB:'DF',RWB:'DF',FB:'DF',WB:'DF',MF:'MF',DM:'MF',CM:'MF',LM:'MF',RM:'MF',AM:'MF',CAM:'MF',CDM:'MF',
+  FW:'FW',LW:'FW',RW:'FW',CF:'FW',ST:'FW',SS:'FW',W:'FW'};
+const positionOf=value=>lineOfPosition[plainName(value).replace(/^\{\{[^{}|]*\|([^{}|]+)\}\}$/,'$1').trim().toUpperCase()]||null;
+function squadTableRows(text){
+  const rows=[];
+  const sections=text.split(/^(?=={2,5}[^=])/m).filter(s=>/^={2,4}\s*(?:[^=\n]*squad|appearances|statistics)[^=\n]*={2,4}/i.test(s));
+  for(const section of sections){
+    let apps=null;
+    for(const row of section.split(/^\|-.*$/m)){
+      // A column header naming the Premier League marks where its numbers start.
+      const headers=[...row.matchAll(/^!(.*)$/gm)].flatMap(m=>m[1].split('!!'));
+      if(headers.some(h=>/premier league/i.test(h)))apps=true;
+      const cells=tableCells(row);
+      const pos=cells.findIndex(c=>positionOf(c.value));
+      if(pos<0)continue;
+      // The player is the linked cell beside the position: after it (No., Pos., Player) or
+      // before it (No., Player, Pos.).
+      // Templates (flags, footnotes naming a birthplace) are left out of the search.
+      const bare=i=>{let v=cells[i]?.value||'',last;do{last=v;v=v.replace(/\{\{[^{}]*\}\}/g,'')}while(v!==last);return v};
+      const at=[pos+1,pos-1,pos-2].find(i=>i>=0&&/\[\[[^\]]+\]\]/.test(bare(i)))??-1;
+      if(at<0)continue;
+      const link=/\[\[([^\]]+)\]\]/.exec(bare(at));
+      const target=link[1].split('|')[0].trim(),shown=(link[1].split('|')[1]||target).replace(/\s*\([^)]*\)$/,'').trim();
+      if(/^(File:|Image:)|\((association football|sport|sports)\)|^captain/i.test(target))continue;
+      const name=target.replace(/\s*\([^)]*\)$/,'').trim();
+      const left=/''\s*(?:\{\{[^{}]*\}\}\s*)*\[\[|†|\{\{\s*(?:dagger|†)/i.test(cells[at].value);
+      const number=cells.slice(0,Math.min(pos,at)).map(c=>plainName(c.value).replace(/\*+$/,'')).find(v=>/^\d{1,2}$/.test(v));
+      const count=/^(\d+)(?:\s*\+\s*(\d+)|\s*\((\d+)\))?$/.exec(plainName(cells[Math.max(pos,at)+1]?.value||''));
+      rows.push({name,shown,title:target,number:number?+number:null,role:positionOf(cells[pos].value),
+        left,starts:apps&&count?+count[1]:null,subs:apps&&count?+(count[2]||count[3]||0):null});
+    }
+  }
+  return rows;
+}
+// Players the open squad file misses, from the English club season pages the app already
+// reads (squad and appearance tables). Players who left (italic, dagger, or a transfer out
+// as the last move) are skipped. Rows come back in the open squad file's shape
+// (publicPlayers), with the linked article title so the caller can look up the Wikidata item.
+function wikiSquadRows(clubs,players,english){
+  const sourceClubs=articleClubs(players);
   const listed=new Map(clubs.map(c=>[c.id,players.filter(p=>p.club===c.id&&p.listedBy!=='wikipedia')]));
   const rows=[];
-  for(const page of wikiPages(italian)){
+  for(const page of wikiPages(english)){
     const club=sourceClubs.get(page.title),official=clubs.find(c=>c.id===club);
     if(!club||!official)continue;
     const gone=transferStates(page.text),seen=new Set();
-    // aliases: other spellings of the same player on the page (the appearance table's shown
-    // name, "P. Esteban", beside its link, "Francisco Esteban Sánchez").
-    const add=(name,title,number,role,apps,aliases=[])=>{
-      const keys=[name,...aliases].map(n=>nameTokens(n).join('')).filter(Boolean);
-      if(!keys.length||keys.some(k=>seen.has(k)||gone.get(k)==='out'))return;
-      keys.forEach(k=>seen.add(k));
-      if([name,...aliases].some(n=>matchPlayer(n,listed.get(club)||[])))return;
-      rows.push({club:official.en,name,title,number,role,apps:apps??null,source:page.title,revision:String(page.revision??'')});
-    };
-    // Serie A appearances by player; a keeper's goals column holds goals conceded (negative).
-    const appearances=new Map();
-    const block=templateBlock(page.text,'Statistiche dei giocatori');
-    const league=block?[...block.matchAll(/\|\s*Competizione(\d+)\s*=\s*([^\n|]+)/gi)].find(m=>/^serie a$/i.test(m[2].trim())):null;
-    if(league)for(const line of block.split('\n')){
-      const m=/^\s*\|?\s*(''+)?\s*\{\{\s*Sortname\s*\|([^}]*)\}\}\s*(''+)?\s*\{\{\s*Sommastat\s*\|([^}]*)\}\}/i.exec(line);
-      if(!m)continue;
-      const parts=m[2].split('|').map(x=>x.trim()).filter(x=>!/^nolink\s*=/.test(x));
-      const shown=plainName([parts[0],parts[1]].filter(Boolean).join(' '));
-      const name=plainName(parts[2]||shown).replace(/\s*\([^)]*\)$/,'');
-      const nums=m[4].split('|').map(x=>Number(x.trim())),at=(Number(league[1])-1)*4;
-      appearances.set(nameTokens(name).join(''),{name,apps:Number.isFinite(nums[at])?nums[at]:0,keeper:nums[at+1]<0,
-        italic:!!(m[1]||m[3]),title:parts[2]||null,shown});
-    }
     const text=page.text.replace(/<ref[^>]*\/>/g,'').replace(/<ref[\s\S]*?<\/ref>/g,'');
-    for(const m of text.matchAll(/\{\{\s*Calciatore in rosa\s*\|/gi)){
-      const whole=templateBlock(text.slice(m.index),'Calciatore in rosa');
-      if(!whole)continue;
-      const f=templateParams(whole.slice(whole.indexOf('|')+1,-2));
-      if(!f.nome||/^''/.test(f.nome))continue;
-      const name=plainName(f.nome).replace(/\s*\([^)]*\)$/,''),number=Number(String(f.n||'').replace(/'/g,'').trim());
-      add(name,linkTitle(f.nome),Number.isInteger(number)&&number>0?number:null,
-        squadRoles[String(f.ruolo||'').toUpperCase()]||null,appearances.get(nameTokens(name).join(''))?.apps);
-    }
-    for(const a of appearances.values()){
-      if(a.italic||!(a.apps>0))continue;
-      add(a.name,a.title,null,a.keeper?'GK':null,a.apps,[a.shown]);
+    for(const r of squadTableRows(text)){
+      const keys=[r.name,r.shown].map(n=>nameTokens(n).join('')).filter(Boolean);
+      if(r.left||!keys.length||keys.some(k=>seen.has(k)||gone.get(k)==='out'))continue;
+      keys.forEach(k=>seen.add(k));
+      if([r.name,r.shown].some(n=>matchPlayer(n,listed.get(club)||[])))continue;
+      const apps=r.starts==null?null:r.starts+r.subs;
+      rows.push({club:official.en,name:r.name,title:r.title,number:r.number,role:r.role,apps,source:page.title,revision:String(page.revision??'')});
     }
   }
   return rows;
@@ -776,38 +761,58 @@ function englishAppearances(text){
   }
   return rows;
 }
-function publicPlayerStats(clubs,players,italian,english,leaders,season){
-  const sourceClubs=new Map(players.filter(p=>p.source?.endsWith(' 2026-2027')).map(p=>[p.source,p.club]));
+// Season player statistics from the English club season articles (the pages already
+// downloaded for match reports): Premier League appearances (and starts where the table
+// splits them) from the squad tables, goals and cards from the league matchboxes, assists
+// from the published leaders. Rows are matched to the registered squads by club and name.
+// Minutes are estimated from starts and appearances.
+function publicPlayerStats(clubs,players,pages,more,leaders,season){
+  const sourceClubs=articleClubs(players);
   const byClub=new Map(clubs.map(c=>[c.id,players.filter(p=>p.club===c.id)]));
   const out={},role=new Map(players.map(p=>[p.id,p.role]));
-  const revisions={};
-  for(const page of wikiPages(italian)){
+  const revisions={},done=new Set();
+  for(const page of [...wikiPages(pages),...wikiPages(more)]){
     const club=sourceClubs.get(page.title);
-    if(!club)continue;
-    const rows=italianStatistics(page.text);
-    if(rows.length)revisions[page.title]=page.revision;
+    if(!club||done.has(page.title))continue;
+    done.add(page.title);
+    const squad=byClub.get(club)||[];
+    const rows=[...squadTableRows(page.text).filter(r=>r.starts!=null),...englishAppearances(page.text)];
+    if(!rows.length)continue;
+    revisions[page.title]=page.revision;
     for(const r of rows){
-      const p=matchPlayer(r.name,byClub.get(club)||[]);
+      const p=matchPlayer(r.name,squad)||(r.shown&&matchPlayer(r.shown,squad));
       if(!p||out[p.id])continue;
-      const keeper=p.role==='GK'||r.goals<0;
-      out[p.id]={source:'wikipedia',season,games:r.apps,goals:keeper?0:r.goals,conceded:keeper?Math.abs(r.goals):null,yellow:r.yellow,red:r.red};
+      const games=r.starts+r.subs;
+      out[p.id]={source:'wikipedia',season,games,starts:Math.min(r.starts,games),goals:0,conceded:null,yellow:0,red:0};
+    }
+    // Goals and cards from this club's own matchboxes (the other side's are on its page).
+    for(const fields of leagueBoxes(page.text)){
+      const home=boxClub(clubs,fields.team1),away=boxClub(clubs,fields.team2);
+      const side=home===club?1:away===club?2:0;
+      if(!side||!boxScore(fields.score))continue;
+      for(const line of String(fields['goals'+side]||'').split(/<br\s*\/?\s*>|\r?\n/i)){
+        const first=line.indexOf('{{');
+        if(first<0)continue;
+        const link=/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/.exec(line.slice(0,first));
+        const name=link?link[1].replace(/\s*\([^()]*\)\s*$/,''):plainName(line.slice(0,first).replace(/^\s*\*+/,''));
+        const p=name&&(matchPlayer(name,squad)||(link?.[2]&&matchPlayer(link[2],squad)));
+        const entry=p&&out[p.id];
+        if(!entry)continue;
+        for(const g of line.matchAll(/\{\{\s*goal\s*\|([^{}]+)\}\}/gi)){
+          const parts=g[1].split('|').map(v=>v.trim().toLowerCase().replace(/\./g,''));
+          for(let i=0;i<parts.length;i+=2)if(parts[i]&&parts[i+1]!=='og')entry.goals++;
+        }
+        for(const c of line.matchAll(/\{\{\s*(yel|yellow card|sent\s?off|red card)\s*\|([^{}]+)\}\}/gi)){
+          const kind=c[1].toLowerCase(),args=c[2].split('|').map(x=>x.trim());
+          if(kind==='yel'||kind==='yellow card')entry.yellow++;
+          else if(kind==='red card'||!args[0]||args[0]==='0')entry.red++;
+          else if(args[0]==='1'){entry.yellow++;entry.red++}
+          else if(args[0]==='2'){entry.yellow++;entry.red++}
+        }
+      }
     }
   }
-  for(const page of wikiPages(english)){
-    const m=/^\d{4}–\d{2} (.+) season$/.exec(page.title),club=m&&clubID(clubs,m[1].replace(/ (FC|BC|CFC|1907|1909)$/,'').trim())||m&&clubID(clubs,m[1]);
-    if(!club)continue;
-    const rows=englishAppearances(page.text);
-    if(rows.length)revisions[page.title]=page.revision;
-    for(const r of rows){
-      const p=matchPlayer(r.name,byClub.get(club)||[]);
-      if(!p)continue;
-      const entry=out[p.id]??={source:'wikipedia',season,games:r.starts+r.subs,goals:p.role==='GK'?0:r.goals};
-      // The Italian table is usually fresher; keep its count and take the start share from here.
-      const apps=r.starts+r.subs;
-      entry.starts=apps>0&&entry.games>apps?Math.round(r.starts*entry.games/apps):r.starts;
-      entry.starts=Math.min(entry.starts,entry.games);
-    }
-  }
+  for(const [id,entry] of Object.entries(out))if(role.get(id)==='GK'){entry.goals=0}
   for(const row of leaders?.assists?.rows||[])if(out[row.id]&&Number.isInteger(row.count))out[row.id].assists=row.count;
   for(const entry of Object.values(out)){
     entry.minutes=Number.isFinite(entry.starts)?entry.starts*84+(entry.games-entry.starts)*22:entry.games*72;
@@ -833,15 +838,18 @@ function publicPlayerStats(clubs,players,italian,english,leaders,season){
   if(!matched)throw Error('source');
   return {season,players:out,matched,revisions};
 }
-g.Feeds={italianStatistics,wikiSquadRows,wikiSquadPlayers,matchPlayer,wikiPages,publicPlayerStats,norm,clubID,localized,publicPlayers,publicFixtures,openPlayers,openFixture,openSchedule,publicLeaders,publicMatchReports,communityCalendar,fixture,schedule,squad,report,form,matchProfiles,selection,officialTable,kits,stats,configureTeamForm,teamForm};
+g.Feeds={squadTableRows,seasonArticle,wikiSquadRows,wikiSquadPlayers,matchPlayer,wikiPages,publicPlayerStats,norm,clubID,localized,publicPlayers,publicFixtures,openPlayers,openFixture,openSchedule,publicLeaders,publicMatchReports,communityCalendar,fixture,schedule,squad,report,form,matchProfiles,selection,officialTable,kits,stats,configureTeamForm,teamForm};
 })(globalThis);
 
 // The English club season articles publish individually timed, partial booking lists.
 // Keep each match tied to one verifiable revision, even when both clubs describe it.
 (function (feeds) {
 'use strict';
-const clubsWithMatchboxes = ['AC Milan','Como 1907','Inter Milan','Bologna FC 1909','SSC Napoli','Juventus FC',
-  'AS Roma','Atalanta BC','SS Lazio','ACF Fiorentina','AC Monza','Genoa CFC'];
+// Article names of the 20 clubs (as in "2026–27 Arsenal F.C. season").
+const clubsWithMatchboxes = ['AFC Bournemouth','Arsenal F.C.','Aston Villa F.C.','Brentford F.C.','Brighton & Hove Albion F.C.',
+  'Chelsea F.C.','Coventry City F.C.','Crystal Palace F.C.','Everton F.C.','Fulham F.C.','Hull City A.F.C.','Ipswich Town F.C.',
+  'Leeds United F.C.','Liverpool F.C.','Manchester City F.C.','Manchester United F.C.','Newcastle United F.C.',
+  'Nottingham Forest F.C.','Sunderland A.F.C.','Tottenham Hotspur F.C.'];
 feeds.bookingPages = () => clubsWithMatchboxes.map(club => '2026–27 '+club+' season');
 
 function linkNames(value) {
@@ -896,7 +904,7 @@ feeds.publicBookings = function(clubs,players,fixtures,document) {
     const revision = page.revisions?.[0];
     const content = (revision?.slots?.main?.content || '').replace(/<!--[\s\S]*?-->/g,'');
     if (!Number.isSafeInteger(revision?.revid) || !/^\d{4}-\d{2}-\d{2}T/.test(revision.timestamp)) continue;
-    const heading = /^===\s*Serie A\s*===[ \t]*$/im.exec(content);
+    const heading = /^===\s*Premier League\s*===[ \t]*$/im.exec(content);
     if (!heading) continue;
     const league = content.slice(heading.index+heading[0].length).split(/^={2,3}[^=]/m,1)[0];
     for (const box of league.matchAll(/\{\{football box(?: collapsible)?[ \t]*\r?\n([\s\S]*?)^\}\}/gim)) {
@@ -912,8 +920,8 @@ feeds.publicBookings = function(clubs,players,fixtures,document) {
       }
       const home = clubFor(fields.team1), away = clubFor(fields.team2);
       const fixture = finals.get(home+'-'+away);
-      const score = fields.score?.match(/^(\d+)\s*[–−-]\s*(\d+)$/);
-      if (!fixture || Number(fields.round) !== fixture.round || !score ||
+      const score = fields.score?.replace(/\[\[(?:[^|\]]*\|)?([^\]]+)\]\]/g,'$1').trim().match(/^(\d+)\s*[–−-]\s*(\d+)$/);
+      if (!fixture || Number((fields.round || '').replace(/\[\[(?:[^|\]]*\|)?([^\]]+)\]\]/g,'$1').trim()) !== fixture.round || !score ||
           +score[1] !== fixture.score[0] || +score[2] !== fixture.score[1]) continue;
       const seen = new Set();
       const events = [...listedBookings(fields.goals1,home,roster),...listedBookings(fields.goals2,away,roster)]
