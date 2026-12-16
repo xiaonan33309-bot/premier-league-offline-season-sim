@@ -13,11 +13,11 @@ This project is a port of [Serie A: Offline Season Sim](https://github.com/xiaon
 | Scores | Every played match: openfootball plus the results grid of the English Wikipedia article "2026–27 Premier League". |
 | Ratings history | Premier League and Championship results 2017/18 to 2025/26 from openfootball, used for the pre-match forecasts. |
 | Squads and players | 582 players from the open squad file ([OpenFootballBase](https://florentfougeres.github.io/OpenFootballBase/), `ENG-PL`) and the clubs' English Wikipedia season articles, with Chinese and Japanese names from Wikidata. Player ratings are rebuilt from Wikidata and the club season articles (`Tools/build-player-ratings.mjs`). |
-| Match reports, bookings and scorers | Read from English Wikipedia (club season articles and the season article). The season article has no assists table yet, so the assists leaderboard stays empty until it does. |
+| Match reports, bookings and scorers | Read from English Wikipedia (club season articles and the season article). Assists combine three channels: the season article's "Top assists" (once editors add it), ESPN's public league statistics and the Premier League column of the club season articles; each player keeps the newest source's count and the others stay in `sources` for cross-checking (`Tools/update-public-leaders.mjs`, daily in `.github/workflows/leaders.yml`). |
 | Injuries | `Tools/build-availability.mjs` reads Premier League injury lists (soccernews, sportsgambler). |
-| News | Headlines are in English, Chinese and Japanese; some news feeds are still Italian sources and still need replacing. |
+| News | Premier League headlines in English (BBC Sport, Bing News, Google News), Chinese (Dongqiudi, Google News, China News Service, Liberty Times) and Japanese (Soccer King, Google News). |
 | League models | Refit on Premier League data: team attack/defence and home advantage (`Tools/fit_models.py`, held-out 2025/26 log loss 1.035 vs 1.082 baseline), dynamic ratings (`Tools/fit-ratings.mjs`, 2019/20 to 2023/24 walk-forward, held out 2024/25 and 2025/26) and club heritage (`Tools/fit-heritage.mjs`). |
-| Match event models | Pass, shot, xG, set-piece and line-up models are still the ones trained on public Wyscout 2017/18 event data from Serie A. They describe football in general; the same public dataset covers the 2017/18 Premier League for a future refit. |
+| Match event models | Action choice, pass destination and success, tempo, xG, header shares and the possession-value grid are trained on public Wyscout event data for the 2017/18 Premier League (`Tools/train-match-model.py`, `Tools/train-value-model.py`, gameweeks 1-30 train, 31-38 held out; held-out xG log loss .285, pass success AUC .773), and pass and shot types on the same season (`Tools/fit-play-types.mjs`). Set pieces use all five 2017/18 leagues. The self-play policy and the line-up effect were fitted on Serie A 2017/18 and are kept. |
 
 ## Run the iPhone app
 

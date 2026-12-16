@@ -7,8 +7,8 @@ turns the original JSON files into the CSV files read here (branch training-data
 
     python3 Tools/train-match-model.py DATA_DIR [--write]
 
-Every model is trained on Serie A 2017/18 gameweeks 1-30; gameweeks 31-38
-which are held out for validation. --write stores the result in
+Every model is trained on Premier League 2017/18 gameweeks 1-30; gameweeks 31-38
+are held out for validation. --write stores the result in
 Touchline/Resources/model.json under processModel.
 """
 import json, sys, os
@@ -17,9 +17,10 @@ from scipy.optimize import minimize
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import log_loss, roc_auc_score
 
-# Serie A only (decided 2026-12-09): the app simulates Serie A, so its players' habits are learned
-# from Serie A matches alone. Gameweeks 1-30 train, 31-38 are held out.
-COMPS = ['Italy']
+# Premier League only: the app simulates the Premier League, so its players' habits are learned
+# from Premier League matches alone (Wyscout public data, 2017/18). Gameweeks 1-30 train, 31-38 are held out.
+LEAGUE = 'England'
+COMPS = [LEAGUE]
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODEL = os.path.join(ROOT, 'Touchline', 'Resources', 'model.json')
 TAKEON = r'(?:^| )(?:501|502|503|504)(?:$| )'
@@ -102,13 +103,13 @@ def main():
     data = sys.argv[1]; write = '--write' in sys.argv
     base = json.load(open(MODEL)); xt = xt_lookup(base['xt'])
     e = pd.concat([load(data, c) for c in COMPS], ignore_index=True)
-    hold_all = ((e.comp == 'Italy') & (e.gw >= 31)).values
+    hold_all = ((e.comp == LEAGUE) & (e.gw >= 31)).values
     out = {'version': 1, 'source': 'Wyscout public match events 2017/18 (Pappalardo et al. 2019, CC BY 4.0)',
-           'training': 'Serie A 2017/18 gameweeks 1-30 (31-38 held out)'}
+           'training': 'Premier League 2017/18 gameweeks 1-30 (31-38 held out)'}
     rng = np.random.default_rng(1)
 
     # 1. On-ball action choice: pass, carry/take-on or shot.
-    a = e[(e.kind != 'other') & e.X.notna()]; hold = ((a.comp == 'Italy') & (a.gw >= 31)).values
+    a = e[(e.kind != 'other') & e.X.notna()]; hold = ((a.comp == LEAGUE) & (a.gw >= 31)).values
     F = action_features(a.X.values, a.Y.values, a.origin.values, a.sdiff.values, a.minute.values)
     classes = ['pass', 'carry', 'shot']; y = a.kind.map({k: i for i, k in enumerate(classes)}).values
     m = LogisticRegression(C=1.0, max_iter=3000, fit_intercept=False).fit(F[~hold], y[~hold])
@@ -121,7 +122,7 @@ def main():
 
     # 2. Pass destination: conditional logit over the 12x8 grid of cells.
     ps = e[(e.event == 8) & e.X2.notna() & ~((e.x2 == 0) & (e.y2 == 0)) & ~((e.x2 == 100) & (e.y2 == 100))]
-    hold = ((ps.comp == 'Italy') & (ps.gw >= 31)).values
+    hold = ((ps.comp == LEAGUE) & (ps.gw >= 31)).values
     cx = np.tile((np.arange(12) + .5) * 105 / 12, 8); cy = np.repeat((np.arange(8) + .5) * 68 / 8, 12)
     cell = np.clip((ps.Y2.values / 68 * 8).astype(int), 0, 7) * 12 + np.clip((ps.X2.values / 105 * 12).astype(int), 0, 11)
     tensor = lambda idx: pass_features(xt, ps.X.values[idx][:, None], ps.Y.values[idx][:, None], cx[None, :], cy[None, :])
@@ -157,7 +158,7 @@ def main():
     print('tempo (P of 1..12 s)', out['tempo'])
 
     # 5. xG: refit the engine's logistic shot model on all competitions.
-    sh = e[(e.event == 10) & e.X.notna()]; hold = ((sh.comp == 'Italy') & (sh.gw >= 31)).values
+    sh = e[(e.event == 10) & e.X.notna()]; hold = ((sh.comp == LEAGUE) & (sh.gw >= 31)).values
     dx = np.maximum(.15, 105 - sh.X.values); dy = np.abs(sh.Y.values - 34)
     G = np.stack([np.hypot(dx, dy) / 15, np.arctan2(7.32 * dx, dx * dx + dy * dy - 3.66 ** 2), sh['head'].values.astype(float)], 1)
     yg = sh.goal.values.astype(int)
@@ -173,7 +174,7 @@ def main():
     out['header'] = {z: {o: round(float(tr['head'][(zone == z) & (tr.origin == o)].mean()), 4) for o in ORIG} for z in ['box', 'outside']}
     print('header', out['header'])
 
-    # Real per-team-per-match reference from the held-out Serie A matches.
+    # Real per-team-per-match reference from the held-out Premier League matches.
     it = e[hold_all]; games = it.match.nunique(); per = lambda n: round(float(n) / games / 2, 2)
     pz = it[it.event == 8]; plen = np.hypot(pz.X2 - pz.X, pz.Y2 - pz.Y)
     out['reference'] = {'matches': int(games), 'passes': per(len(pz)), 'passAccuracy': round(float(pz.acc.mean()), 3),
@@ -186,7 +187,9 @@ def main():
         # Engine-side scales are set by Tools/calibrate-process.mjs and survive a refit.
         out['engine'] = base.get('processModel', {}).get('engine', {'tempoOffset': 2, 'shotScale': 1, 'carryScale': 1,
             'riskWeight': 2.4, 'successSkill': 5, 'successRisk': 1.5})
-        base['processModel'] = out
+        # Keys this script does not fit (the value grid, the self-play policy) survive a refit.
+        prev = base.get('processModel', {})
+        base['processModel'] = {**{k: v for k, v in prev.items() if k not in out}, **out}
         json.dump(base, open(MODEL, 'w'), separators=(',', ':'))
         print('wrote processModel to', MODEL)
 

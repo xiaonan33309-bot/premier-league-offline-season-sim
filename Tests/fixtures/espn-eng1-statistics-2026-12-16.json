@@ -1,0 +1,550 @@
+{
+ "timestamp": "2026-12-16T01:49:20Z",
+ "status": "success",
+ "season": {
+  "year": 2026,
+  "displayName": "2026-27 English Premier League"
+ },
+ "stats": [
+  {
+   "name": "goalsLeaders",
+   "leaders": [
+    {
+     "displayValue": "Matches: 15, Goals: 13",
+     "value": 13,
+     "athlete": {
+      "displayName": "Erling Haaland",
+      "team": {
+       "displayName": "Manchester City"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 14, Goals: 9",
+     "value": 9,
+     "athlete": {
+      "displayName": "Nicolas Jackson",
+      "team": {
+       "displayName": "Aston Villa"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Goals: 7",
+     "value": 7,
+     "athlete": {
+      "displayName": "Dominic Calvert-Lewin",
+      "team": {
+       "displayName": "Leeds United"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "assistsLeaders",
+   "leaders": [
+    {
+     "displayValue": "Matches: 14, Assists: 6",
+     "value": 6,
+     "athlete": {
+      "displayName": "Declan Rice",
+      "team": {
+       "displayName": "Arsenal"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Assists: 5",
+     "value": 5,
+     "athlete": {
+      "displayName": "Evanilson",
+      "team": {
+       "displayName": "AFC Bournemouth"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Assists: 5",
+     "value": 5,
+     "athlete": {
+      "displayName": "Florian Wirtz",
+      "team": {
+       "displayName": "Liverpool"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Assists: 5",
+     "value": 5,
+     "athlete": {
+      "displayName": "John McGinn",
+      "team": {
+       "displayName": "Aston Villa"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Assists: 5",
+     "value": 5,
+     "athlete": {
+      "displayName": "Pedro Neto",
+      "team": {
+       "displayName": "Chelsea"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 12, Assists: 5",
+     "value": 5,
+     "athlete": {
+      "displayName": "Johan Manzambi",
+      "team": {
+       "displayName": "Aston Villa"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Assists: 4",
+     "value": 4,
+     "athlete": {
+      "displayName": "Pascal Gross",
+      "team": {
+       "displayName": "Brighton & Hove Albion"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Assists: 4",
+     "value": 4,
+     "athlete": {
+      "displayName": "Diego Gómez",
+      "team": {
+       "displayName": "Brighton & Hove Albion"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Assists: 4",
+     "value": 4,
+     "athlete": {
+      "displayName": "Josko Gvardiol",
+      "team": {
+       "displayName": "Manchester City"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 14, Assists: 4",
+     "value": 4,
+     "athlete": {
+      "displayName": "Morgan Gibbs-White",
+      "team": {
+       "displayName": "Nottingham Forest"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 14, Assists: 4",
+     "value": 4,
+     "athlete": {
+      "displayName": "Bruno Fernandes",
+      "team": {
+       "displayName": "Manchester United"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 14, Assists: 4",
+     "value": 4,
+     "athlete": {
+      "displayName": "Andy Robertson",
+      "team": {
+       "displayName": "Tottenham Hotspur"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 14, Assists: 4",
+     "value": 4,
+     "athlete": {
+      "displayName": "Jaidon Anthony",
+      "team": {
+       "displayName": "Brentford"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 12, Assists: 4",
+     "value": 4,
+     "athlete": {
+      "displayName": "Bradley Barcola",
+      "team": {
+       "displayName": "Liverpool"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Assists: 3",
+     "value": 3,
+     "athlete": {
+      "displayName": "Cole Palmer",
+      "team": {
+       "displayName": "Chelsea"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Assists: 3",
+     "value": 3,
+     "athlete": {
+      "displayName": "Daichi Kamada",
+      "team": {
+       "displayName": "Crystal Palace"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Assists: 3",
+     "value": 3,
+     "athlete": {
+      "displayName": "Julio Enciso",
+      "team": {
+       "displayName": "Ipswich Town"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Assists: 3",
+     "value": 3,
+     "athlete": {
+      "displayName": "Maxim De Cuyper",
+      "team": {
+       "displayName": "Brighton & Hove Albion"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Assists: 3",
+     "value": 3,
+     "athlete": {
+      "displayName": "Jack Rudoni",
+      "team": {
+       "displayName": "Coventry City"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Assists: 3",
+     "value": 3,
+     "athlete": {
+      "displayName": "Dango Ouattara",
+      "team": {
+       "displayName": "Brentford"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 14, Assists: 3",
+     "value": 3,
+     "athlete": {
+      "displayName": "Oliver McBurnie",
+      "team": {
+       "displayName": "Hull City"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 14, Assists: 3",
+     "value": 3,
+     "athlete": {
+      "displayName": "Mohamed Belloumi",
+      "team": {
+       "displayName": "Hull City"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 14, Assists: 3",
+     "value": 3,
+     "athlete": {
+      "displayName": "Mohammed Kudus",
+      "team": {
+       "displayName": "Tottenham Hotspur"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 14, Assists: 3",
+     "value": 3,
+     "athlete": {
+      "displayName": "Jacob Murphy",
+      "team": {
+       "displayName": "Newcastle United"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 13, Assists: 3",
+     "value": 3,
+     "athlete": {
+      "displayName": "Iliman Ndiaye",
+      "team": {
+       "displayName": "Manchester City"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 12, Assists: 3",
+     "value": 3,
+     "athlete": {
+      "displayName": "Justin Kluivert",
+      "team": {
+       "displayName": "AFC Bournemouth"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 11, Assists: 3",
+     "value": 3,
+     "athlete": {
+      "displayName": "Jérémy Doku",
+      "team": {
+       "displayName": "Manchester City"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 10, Assists: 3",
+     "value": 3,
+     "athlete": {
+      "displayName": "Antoine Semenyo",
+      "team": {
+       "displayName": "Manchester City"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 9, Assists: 3",
+     "value": 3,
+     "athlete": {
+      "displayName": "Cody Gakpo",
+      "team": {
+       "displayName": "Liverpool"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 9, Assists: 3",
+     "value": 3,
+     "athlete": {
+      "displayName": "Ben White",
+      "team": {
+       "displayName": "Arsenal"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 8, Assists: 3",
+     "value": 3,
+     "athlete": {
+      "displayName": "Darío Osorio",
+      "team": {
+       "displayName": "Crystal Palace"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 6, Assists: 3",
+     "value": 3,
+     "athlete": {
+      "displayName": "João Pedro",
+      "team": {
+       "displayName": "Chelsea"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Assists: 2",
+     "value": 2,
+     "athlete": {
+      "displayName": "Tarik Muharemovic",
+      "team": {
+       "displayName": "Leeds United"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Assists: 2",
+     "value": 2,
+     "athlete": {
+      "displayName": "Morgan Rogers",
+      "team": {
+       "displayName": "Chelsea"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Assists: 2",
+     "value": 2,
+     "athlete": {
+      "displayName": "Harvey Barnes",
+      "team": {
+       "displayName": "Newcastle United"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Assists: 2",
+     "value": 2,
+     "athlete": {
+      "displayName": "Regan Slater",
+      "team": {
+       "displayName": "Hull City"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Assists: 2",
+     "value": 2,
+     "athlete": {
+      "displayName": "Dominic Calvert-Lewin",
+      "team": {
+       "displayName": "Leeds United"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Assists: 2",
+     "value": 2,
+     "athlete": {
+      "displayName": "Thierno Barry",
+      "team": {
+       "displayName": "Everton"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Assists: 2",
+     "value": 2,
+     "athlete": {
+      "displayName": "Elliot Anderson",
+      "team": {
+       "displayName": "Manchester City"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Assists: 2",
+     "value": 2,
+     "athlete": {
+      "displayName": "Xaver Schlager",
+      "team": {
+       "displayName": "Nottingham Forest"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Assists: 2",
+     "value": 2,
+     "athlete": {
+      "displayName": "Abdoul Ouattara",
+      "team": {
+       "displayName": "Ipswich Town"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Assists: 2",
+     "value": 2,
+     "athlete": {
+      "displayName": "Charalambos Kostoulas",
+      "team": {
+       "displayName": "Brighton & Hove Albion"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 15, Assists: 2",
+     "value": 2,
+     "athlete": {
+      "displayName": "Brandon Thomas-Asante",
+      "team": {
+       "displayName": "Coventry City"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 14, Assists: 2",
+     "value": 2,
+     "athlete": {
+      "displayName": "Trai Hume",
+      "team": {
+       "displayName": "Sunderland"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 14, Assists: 2",
+     "value": 2,
+     "athlete": {
+      "displayName": "Riccardo Calafiori",
+      "team": {
+       "displayName": "Arsenal"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 14, Assists: 2",
+     "value": 2,
+     "athlete": {
+      "displayName": "Yéremy Pino",
+      "team": {
+       "displayName": "Crystal Palace"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 14, Assists: 2",
+     "value": 2,
+     "athlete": {
+      "displayName": "Matheus Cunha",
+      "team": {
+       "displayName": "Manchester United"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 14, Assists: 2",
+     "value": 2,
+     "athlete": {
+      "displayName": "Jack Clarke",
+      "team": {
+       "displayName": "Ipswich Town"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 13, Assists: 2",
+     "value": 2,
+     "athlete": {
+      "displayName": "Daniel Muñoz",
+      "team": {
+       "displayName": "Nottingham Forest"
+      }
+     }
+    },
+    {
+     "displayValue": "Matches: 13, Assists: 2",
+     "value": 2,
+     "athlete": {
+      "displayName": "Emiliano Buendía",
+      "team": {
+       "displayName": "Aston Villa"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Pass and shot types from Wyscout's public Serie A 2017/18 events (Pappalardo et
+// Pass and shot types from Wyscout's public Premier League 2017/18 events (Pappalardo et
 // al. 2019, CC BY 4.0), compacted on the repository's training-data branch.
 //
-//   node Tools/fit-play-types.mjs events_Italy.csv.gz [--write]
+//   node Tools/fit-play-types.mjs events_England.csv.gz [--write]
 //
 // Each pass is put in one of the engine's pass types (Engine.passTypeOf, the same
 // geometry the match engine uses) and each shot in one of its shot types. For every
@@ -14,7 +14,7 @@ import fs from 'node:fs';import zlib from 'node:zlib';import path from 'node:pat
 import '../Touchline/Resources/engine.js';
 
 const here=path.dirname(fileURLToPath(import.meta.url)),root=path.join(here,'..');
-const file=process.argv[2];if(!file){console.error('usage: fit-play-types.mjs events_Italy.csv.gz [--write]');process.exit(1)}
+const file=process.argv[2];if(!file){console.error('usage: fit-play-types.mjs events_England.csv.gz [--write]');process.exit(1)}
 const write=process.argv.includes('--write');
 const Engine=globalThis.Engine;
 const modelPath=path.join(root,'Touchline/Resources/model.json'),model=JSON.parse(fs.readFileSync(modelPath,'utf8'));
@@ -68,6 +68,6 @@ const shotTypes=Object.fromEntries(Object.entries(shot).sort((a,b)=>b[1].n-a[1].
 const ratings=JSON.parse(fs.readFileSync(path.join(root,'Touchline/Resources/player-ratings.json'),'utf8')).players,acc={};
 for(const p of Object.values(ratings)){const a=(acc[p.group]??={n:0,s:{}});a.n++;for(const [k,v] of Object.entries(p.attrs))a.s[k]=(a.s[k]||0)+v}
 const norms=Object.fromEntries(Object.entries(acc).map(([g,a])=>[g,Object.fromEntries(Object.entries(a.s).map(([k,v])=>[k,Math.round(v/a.n*10)/10]))]));
-const out={version:1,source:'Wyscout public match events, Serie A 2017/18 (Pappalardo et al. 2019, CC BY 4.0)',method:'Tools/fit-play-types.mjs',passes:passTypes,shots:shotTypes,norms};
+const out={version:1,source:'Wyscout public match events, Premier League 2017/18 (Pappalardo et al. 2019, CC BY 4.0)',method:'Tools/fit-play-types.mjs',passes:passTypes,shots:shotTypes,norms};
 console.log(JSON.stringify(out,null,1));
 if(write){model.playTypes={...(model.playTypes||{}),...out};fs.writeFileSync(modelPath,JSON.stringify(model));console.log('wrote model.playTypes')}

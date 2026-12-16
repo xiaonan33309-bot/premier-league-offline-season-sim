@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readLeagueSquads } from './rosters.mjs';
 import { getJSON, wikiRevisions, wikidataEntities } from './wiki.mjs';
 import { updatePublicReports } from './update-public-reports.mjs';
+import { assistLeaders } from './update-public-leaders.mjs';
 import { supplementRoster } from './supplement-roster.mjs';
 import '../Touchline/Resources/feeds.js';
 const root = new URL('../', import.meta.url);
@@ -56,11 +57,11 @@ fixtures=Feeds.publicFixtures(clubs,fixtures,open,Date.now()/1000);
 const league=await wikiRevisions('en',['2026–27 Premier League']);
 fixtures=Feeds.openSchedule(clubs,fixtures,null,league,Date.now()/1000);
 const leaderboards={goals:Feeds.publicLeaders('goals',clubs,players,league)};
-// Editors add "Top assists" later in the season; until then there is no assists board.
-try{leaderboards.assists=Feeds.publicLeaders('assists',clubs,players,league)}catch{}
 let season={season:'2026/27',rosterHash:release.sha256,rosterDate:manifest.generated_at,clubs,fixtures,players,leaderboards};
 // The open squad file misses some registered players; the club season pages list them.
 season=await supplementRoster(season);
+// Assists from the season article, ESPN and the club season articles together.
+try{season.leaderboards.assists=(await assistLeaders(season,league)).board}catch{}
 await updatePublicReports(season);
 await fs.writeFile(new URL('Touchline/Resources/season.json',root),JSON.stringify(season));
 console.log(clubs.length,fixtures.length,players.length,'players, zh',players.filter(p=>p.zh).length,'ja',players.filter(p=>p.ja).length);

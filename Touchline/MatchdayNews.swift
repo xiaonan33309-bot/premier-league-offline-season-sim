@@ -11,7 +11,7 @@ struct LeagueHeadline: Identifiable, Codable {
 }
 
 enum NewsSource: Hashable {
-    case google, dongqiudi, chinaNews, libertyTimes, bingTaiwan, soccerKing, getItalianFootballNews, bingEngland
+    case google, dongqiudi, chinaNews, libertyTimes, bingTaiwan, soccerKing, bbcSport, bingEngland
 
     var publisher: (name: String, domain: String)? {
         switch self {
@@ -19,7 +19,7 @@ enum NewsSource: Hashable {
         case .chinaNews: return ("中国新闻网", "chinanews.com.cn")
         case .libertyTimes: return ("自由時報", "ltn.com.tw")
         case .soccerKing: return ("サッカーキング", "soccer-king.jp")
-        case .getItalianFootballNews: return ("Get Italian Football News", "getfootballnewsitaly.com")
+        case .bbcSport: return ("BBC Sport", "bbc.co.uk")
         case .google, .bingTaiwan, .bingEngland: return nil
         }
     }
@@ -31,7 +31,7 @@ enum NewsSource: Hashable {
         case .chinaNews: return URL(string: "https://www.chinanews.com.cn/rss/sports.xml")!
         case .libertyTimes: return URL(string: "https://news.ltn.com.tw/rss/sports.xml")!
         case .soccerKing: return URL(string: "https://www.soccer-king.jp/news/world/eng/feed")!
-        case .getItalianFootballNews: return URL(string: "https://www.getfootballnewsitaly.com/feed/")!
+        case .bbcSport: return URL(string: "https://feeds.bbci.co.uk/sport/football/premier-league/rss.xml")!
         case .bingTaiwan, .bingEngland:
             let taiwan = self == .bingTaiwan
             return URL(string: "https://www.bing.com/news/search")!.appending(queryItems: [
@@ -60,7 +60,7 @@ enum LeagueNewsFeed {
         case .zh: return [.dongqiudi, .google, .chinaNews]
         case .zhHant: return [.bingTaiwan, .google, .libertyTimes]
         case .ja: return [.soccerKing, .google]
-        default: return [.bingEngland, .google]
+        default: return [.bbcSport, .bingEngland, .google]
         }
     }
 
@@ -68,7 +68,7 @@ enum LeagueNewsFeed {
         "espn.co.uk", "tntsports.co.uk", "dazn.com", "goal.com", "soccer-king.jp", "soccerdigestweb.com",
         "gekisaka.jp", "xinhuanet.com", "news.cn", "cctv.com", "zaobao.com.sg", "8world.com",
         "ftvnews.com.tw", "cna.com.tw", "tsna.com", "udn.com", "mingpao.com", "ltn.com.tw",
-        "getfootballnewsitaly.com", "football-italia.net", "dongqiudi.com", "chinanews.com.cn", "sports.yahoo.com",
+        "dongqiudi.com", "chinanews.com.cn", "sports.yahoo.com",
         "tw.news.yahoo.com", "yam.com", "nownews.com", "setn.com", "msn.com", "thestar.com.my", "thedailystar.net"]
 
     static func matches(_ host: String?, domain: String) -> Bool {
@@ -270,7 +270,9 @@ final class HeadlineParser: NSObject, XMLParserDelegate {
             publisher = (values["News:Source"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             link = article
         default:
-            guard let outlet = source.publisher, LeagueNewsFeed.matches(rawLink.host, domain: outlet.domain) else { return }
+            // BBC Sport links point at bbc.co.uk or, more recently, bbc.com.
+            guard let outlet = source.publisher, LeagueNewsFeed.matches(rawLink.host, domain: outlet.domain)
+                    || (source == .bbcSport && LeagueNewsFeed.matches(rawLink.host, domain: "bbc.com")) else { return }
             publisher = outlet.name
             link = rawLink
         }
@@ -284,7 +286,7 @@ final class HeadlineParser: NSObject, XMLParserDelegate {
             let compact = title.replacingOccurrences(of: " ", with: "")
             guard Self.chineseLeagueTerms.contains(where: compact.contains) else { return }
         }
-        if source == .getItalianFootballNews || source == .bingEngland {
+        if source == .bingEngland {
             let words = title.lowercased().components(separatedBy: CharacterSet.letters.inverted).filter { !$0.isEmpty }
             let spaced = " " + words.joined(separator: " ") + " "
             guard Self.englishLeagueTerms.contains(where: { spaced.contains(" " + $0 + " ") }) else { return }

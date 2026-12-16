@@ -870,7 +870,113 @@ function publicPlayerStats(clubs,players,pages,more,leaders,season){
   if(!matched)throw Error('source');
   return {season,players:out,matched,revisions};
 }
-g.Feeds={squadTableRows,clubSeasonStatistics,seasonArticle,wikiSquadRows,wikiSquadPlayers,matchPlayer,wikiPages,publicPlayerStats,norm,clubID,localized,publicPlayers,publicFixtures,openPlayers,openFixture,openSchedule,publicLeaders,publicMatchReports,communityCalendar,fixture,schedule,squad,report,form,matchProfiles,selection,officialTable,kits,stats,configureTeamForm,teamForm};
+// Assist leaders from several channels at once. Each source gives a dated board of
+// registered players; mergeLeaders keeps, for every player, the count of the most
+// recently updated source that lists them and records what every source said.
+function leaderPlayer(clubs,players,name,clubName){
+  const club=clubID(clubs,String(clubName||'').trim()),key=norm(name);
+  if(!club||!key)return null;
+  const squad=players.filter(p=>p.club===club);
+  const exact=squad.filter(p=>[p.en,p.original].some(s=>norm(s)===key));
+  if(exact.length===1)return exact[0];
+  if(exact.length>1)return null;
+  return matchPlayer(name,squad);
+}
+// ESPN's public league statistics (site.api.espn.com .../soccer/eng.1/statistics): the
+// top 50 by goals and by assists, each with the player's club.
+function espnLeaders(stat,clubs,players,document){
+  const name={goals:'goalsLeaders',assists:'assistsLeaders'}[stat];
+  const list=document?.stats?.find(c=>c?.name===name)?.leaders;
+  const through=String(document?.timestamp||'').slice(0,10);
+  if(!name||!Array.isArray(list)||!list.length||!/^2026[-–]27 English Premier League$/.test(document?.season?.displayName||'')||!validMatchDate(through))throw Error('source');
+  const rows=[],missing=[],seen=new Set();
+  for(const l of list){
+    const count=l?.value,athlete=l?.athlete;
+    if(!Number.isInteger(count)||count<1||count>100||!athlete?.displayName)throw Error('source');
+    const p=leaderPlayer(clubs,players,athlete.displayName,athlete.team?.displayName);
+    if(!p){missing.push(athlete.displayName);continue}
+    if(seen.has(p.id))throw Error('source');
+    seen.add(p.id);rows.push({id:p.id,en:p.en,zh:p.zh||null,ja:p.ja||null,count});
+  }
+  return {source:'espn',through,rows,missing};
+}
+const positionLink=/^\[\[(?:Forward|Midfielder|Defender|Goalkeeper|Winger|Full[- ]back)/i;
+function cellPlayerName(value){
+  const sort=/\{\{\s*sortname\s*\|([^|{}]*)\|([^|{}]*)/i.exec(value);
+  if(sort)return (sort[1]+' '+sort[2]).trim();
+  for(const link of value.matchAll(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g)){
+    if(positionLink.test(link[0]))continue;
+    return (link[2]||link[1]).replace(/\s*\([^()]*\)\s*$/,'').trim();
+  }
+  return null;
+}
+// Visible text of a header cell: drop its attributes, keep link and abbreviation text.
+function headerText(raw){
+  let depth=0,cut=-1;
+  for(let i=0;i<raw.length;i++){
+    const two=raw.slice(i,i+2);
+    if(two==='[['||two==='{{'){depth++;i++;continue}
+    if((two===']]'||two==='}}')&&depth){depth--;i++;continue}
+    if(raw[i]==='|'&&!depth)cut=i;
+  }
+  return (cut>=0?raw.slice(cut+1):raw)
+    .replace(/\{\{\s*(?:abbr|tooltip)\s*\|\s*([^|{}]*)\|[^{}]*\}\}/gi,'$1')
+    .replace(/\{\{\s*nowrap\s*\|([^{}]*)\}\}/gi,'$1')
+    .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g,'$1')
+    .replace(/<[^>]*>|'''|''/g,'').trim();
+}
+// The "Assists" table of a club season article: its Premier League column, found from
+// the header row so the different table layouts of the clubs are read the same way.
+function clubSeasonAssists(clubs,players,document){
+  const out=[],articles=articleClubs(players);
+  for(const page of document?.query?.pages||[]){
+    const revision=page?.revisions?.[0],club=articles.get(page?.title);
+    const text=revision?.slots?.main?.content?.replace(/<!--[\s\S]*?-->/g,'');
+    if(!club||!text||!Number.isSafeInteger(revision.revid))continue;
+    const at=/^===\s*(?:Top )?assists\s*===[ \t]*$/im.exec(text);
+    if(!at)continue;
+    const section=text.slice(at.index+at[0].length).split(/^==/m)[0];
+    // Dated by {{updated|...}} or by the footer's u= ("{{Fb rs footer|u=12 December 2026|...}}").
+    const through=englishDate((/\{\{\s*updated\s*\|([^{}]*)\}\}/i.exec(section)||/\{\{\s*fb rs footer\s*\|(?:[^{}]*\|)?\s*u\s*=\s*([^|{}]*)/i.exec(section))?.[1]);
+    const table=section.split(/^\{\|/m)[1]?.split(/^\|\}/m)[0];
+    if(!table||!validMatchDate(through))continue;
+    let offset=null;const rows=[],seen=new Set();
+    for(const block of table.split(/^\|-.*$/m)){
+      if(offset===null){
+        const headers=block.split(/\r?\n/).filter(l=>/^!/.test(l)).flatMap(l=>l.slice(1).split('!!')).map(headerText);
+        const player=headers.findIndex(h=>/^(player|name)$/i.test(h)),league=headers.findIndex(h=>/^premier league$/i.test(h));
+        if(player>=0&&league>player)offset=league-player;
+        continue;
+      }
+      const cells=tableCells(block),index=cells.findIndex(c=>cellPlayerName(c.value));
+      if(index<0)continue;
+      const value=(cells[index+offset]?.value||'').replace(/'''/g,'').trim();
+      if(!/^\d+$/.test(value))continue;
+      const count=+value,p=matchPlayer(cellPlayerName(cells[index].value),players.filter(x=>x.club===club));
+      if(count<1||!p||seen.has(p.id))continue;
+      seen.add(p.id);rows.push({id:p.id,en:p.en,zh:p.zh||null,ja:p.ja||null,count});
+    }
+    if(rows.length)out.push({source:'club',club,article:page.title,revision:revision.revid,through,rows});
+  }
+  return out;
+}
+// Newest source first; on the same date the season article wins, then ESPN, then a club page.
+function mergeLeaders(boards){
+  const rank={wiki:0,espn:1,club:2};
+  const usable=boards.filter(b=>b&&validMatchDate(b.through)&&b.rows?.length)
+    .sort((a,b)=>b.through.localeCompare(a.through)||(rank[a.source]??3)-(rank[b.source]??3));
+  if(!usable.length)throw Error('source');
+  const byID=new Map();
+  for(const board of usable)for(const r of board.rows){
+    const entry=byID.get(r.id)||{id:r.id,en:r.en,zh:r.zh,ja:r.ja,count:r.count,sources:{}};
+    entry.sources[board.source]??=r.count;
+    byID.set(r.id,entry);
+  }
+  const rows=[...byID.values()].sort((a,b)=>b.count-a.count||a.en.localeCompare(b.en));
+  return {through:usable[0].through,revision:Math.max(0,...usable.map(b=>b.revision||0)),
+    sources:usable.map(b=>({source:b.source,through:b.through,...(b.article?{article:b.article,revision:b.revision}:{})})),rows};
+}
+g.Feeds={squadTableRows,leaderPlayer,espnLeaders,clubSeasonAssists,mergeLeaders,clubSeasonStatistics,seasonArticle,wikiSquadRows,wikiSquadPlayers,matchPlayer,wikiPages,publicPlayerStats,norm,clubID,localized,publicPlayers,publicFixtures,openPlayers,openFixture,openSchedule,publicLeaders,publicMatchReports,communityCalendar,fixture,schedule,squad,report,form,matchProfiles,selection,officialTable,kits,stats,configureTeamForm,teamForm};
 })(globalThis);
 
 // The English club season articles publish individually timed, partial booking lists.

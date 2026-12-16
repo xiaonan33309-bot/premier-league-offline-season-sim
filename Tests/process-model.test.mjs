@@ -38,7 +38,7 @@ test('without a process model new matches keep decision version 3',()=>{
   }finally{Engine.configure(model)}
 });
 
-test('the learned process plays football at the held-out Serie A rates',{timeout:60000},()=>{
+test('the learned process plays football at the held-out Premier League rates',{timeout:60000},()=>{
   Engine.configure(model);
   const keys=['passes','completed','crosses','longPasses','shots','headedShots'];
   const sum=Object.fromEntries(keys.map(k=>[k,0]));let teams=0,carries=0;

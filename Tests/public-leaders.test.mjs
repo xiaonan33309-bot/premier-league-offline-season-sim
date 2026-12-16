@@ -39,3 +39,34 @@ test('the goal parser ignores commented-out rows',()=>{
   const board=Feeds.publicLeaders('goals',season.clubs,season.players,doc(title,table('Top scorers',[live,'<!--',row(['| 2','| [[Declan Rice]]','| Arsenal','| 5']),'-->'])));
   assert.deepEqual(board.rows.map(r=>[r.id,r.count]),[['Q37996874',6]]);
 });
+test('assists combine the season article, ESPN and the club season articles, newest source first',()=>{
+  const espn=JSON.parse(readFileSync(new URL('./fixtures/espn-eng1-statistics-2026-12-16.json',import.meta.url)));
+  const fromESPN=Feeds.espnLeaders('assists',season.clubs,season.players,espn);
+  assert.equal(fromESPN.through,'2026-12-16');
+  assert.deepEqual(fromESPN.missing,[]);
+  assert.deepEqual([fromESPN.rows[0].en,fromESPN.rows[0].count],['Declan Rice',6]);
+  assert.equal(fromESPN.rows.length,50);
+  assert.throws(()=>Feeds.espnLeaders('assists',season.clubs,season.players,{...espn,season:{displayName:'2025-26 English Premier League'}}),/source/);
+  // A club season article in Brighton's layout: rank header cells, a nationality column, position links.
+  const club=season.players.find(p=>p.club==='BHA'&&/season$/.test(p.source)).source;
+  const article=['===Assists===','{{Updated|match played 13 December 2026}}','{| class="wikitable sortable"','|-',
+    '!width=15|{{Tooltip| Rank | Ranking }}','!width=15|{{Tooltip| No. | Squad number }}','!width=15|{{Tooltip| Pos. | Position }}',
+    '!width=15|{{Tooltip| Nat. | Nationality }}','!width=150|Player','!width=80|[[2026–27 Premier League|Premier League]]','!width=80|[[2026–27 FA Cup|FA Cup]]','!width=80|Total',
+    '|-','!rowspan=2|1','| 13 || [[Midfielder#Central midfielder|CM]] || {{flagicon|GER}} || [[Pascal Groß]] || 4 || 0 || \'\'\'4\'\'\'',
+    '|-','| 25 || [[Midfielder#Central midfielder|CM]] || {{flagicon|PAR}} || [[Diego Gómez (Paraguayan footballer)|Diego Gómez]] || 3 || 1 || \'\'\'4\'\'\'',
+    '|-','!colspan=5|Totals!!7!!1!!8','|}','','===Clean sheets==='].join('\n');
+  const pages={query:{pages:[{title:club,revisions:[{revid:7,slots:{main:{content:article}}}]}]}};
+  const [fromClub]=Feeds.clubSeasonAssists(season.clubs,season.players,pages);
+  assert.equal(fromClub.through,'2026-12-13');
+  assert.deepEqual(fromClub.rows.map(r=>[r.en,r.count]),[['Pascal Groß',4],['Diego Gómez',3]]);
+  const merged=Feeds.mergeLeaders([fromClub,fromESPN]);
+  assert.equal(merged.through,'2026-12-16');
+  assert.equal(merged.revision,7);
+  const gomez=merged.rows.find(r=>r.en==='Diego Gómez');
+  // ESPN is newer, so its count stands; the club page's older figure stays for cross-checking.
+  assert.equal(gomez.count,4);
+  assert.deepEqual(gomez.sources,{espn:4,club:3});
+  assert.equal(new Set(merged.rows.map(r=>r.id)).size,merged.rows.length);
+  assert.deepEqual(merged.rows.map(r=>r.count),[...merged.rows.map(r=>r.count)].sort((a,b)=>b-a));
+  assert.throws(()=>Feeds.mergeLeaders([]),/source/);
+});
