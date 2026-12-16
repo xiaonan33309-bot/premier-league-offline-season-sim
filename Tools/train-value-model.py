@@ -10,8 +10,8 @@ EPV models do (Fernandez et al. 2019): a pass is worth
     (1 - risk) * V(destination) - risk * V_opponent(destination) - V(origin),
 so unlike Expected Threat (Singh 2018) losing the ball has a cost.
 
-Data: Wyscout public events (Pappalardo et al. 2019, CC BY 4.0), Serie A 2017/18,
-gameweeks 1-30 for training and 31-38 held out.
+Data: Wyscout public events (Pappalardo et al. 2019, CC BY 4.0), Premier League
+2017/18, gameweeks 1-30 for training and 31-38 held out.
 
     python3 Tools/train-value-model.py WYSCOUT_DIR [--write]
 """
@@ -20,9 +20,10 @@ import numpy as np, pandas as pd
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.metrics import brier_score_loss, log_loss, roc_auc_score
 
-# Serie A only (decided 2026-12-09): the app simulates Serie A, so its players' habits are learned
-# from Serie A matches alone. Gameweeks 1-30 train, 31-38 are held out.
-COMPS = ['Italy']
+# Premier League only: the app simulates the Premier League, so its players' habits are learned
+# from Premier League matches alone (Wyscout public data, 2017/18). Gameweeks 1-30 train, 31-38 are held out.
+LEAGUE = 'England'
+COMPS = [LEAGUE]
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODEL = os.path.join(ROOT, 'Touchline', 'Resources', 'model.json')
 COLS, ROWS, HORIZON = 24, 16, 10
@@ -64,7 +65,7 @@ def features(X, Y):
 def main():
     data = sys.argv[1]; write = '--write' in sys.argv
     e = pd.concat([load(data, c) for c in COMPS], ignore_index=True)
-    hold = ((e.comp == 'Italy') & (e.gw >= 31)).values
+    hold = ((e.comp == LEAGUE) & (e.gw >= 31)).values
     F = features(e.X.values, e.Y.values)
     cx = np.tile((np.arange(COLS) + .5) * 105 / COLS, ROWS); cy = np.repeat((np.arange(ROWS) + .5) * 68 / ROWS, COLS)
     G = features(cx, cy); base = json.load(open(MODEL)); xt = np.array(base['xt'])

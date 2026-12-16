@@ -116,8 +116,10 @@ final class DeviceTests:XCTestCase {
         defer { try? FileManager.default.removeItem(at: url) }
         let store = LeagueStore(databaseURL: url)
         store.boot()
-        let fixture = try XCTUnwrap(store.fixture("26-ARS-COV"))
+        // Aston Villa 0-1 Arsenal: one goal, credited to the away side by the injected report.
+        let fixture = try XCTUnwrap(store.fixture("26-AVL-ARS"))
         let score = try XCTUnwrap(fixture.score)
+        XCTAssertEqual(score, [0, 1])
         let goal = PublicGoal(club: fixture.away, player: "Source scorer", kind: "ownGoal", playerID: nil, minute: 45, added: 6)
         store.book?.publicReports?[fixture.id] = PublicMatchReport(score: score, events: [goal], revision: 1, article: "", officialURL: nil)
         let cards = [(90,4), (46,0), (45,6)].map { minute, added in
@@ -182,6 +184,7 @@ final class DeviceTests:XCTestCase {
         var old=try JSONDecoder().decode(Season.self,from:Data(Runtime.resource("season","json").utf8))
         let fixtureIndex=try XCTUnwrap(old.fixtures.firstIndex{$0.id=="26-LEE-COV"})
         let fixture=old.fixtures[fixtureIndex]
+        let bundledLeaders=old.leaderboards
         old.leaderboards=nil
         old.publicReports=nil
         old.fixtures[fixtureIndex].score=nil;old.fixtures[fixtureIndex].status="scheduled"
@@ -191,8 +194,9 @@ final class DeviceTests:XCTestCase {
         let store=LeagueStore(databaseURL:url);store.boot()
         XCTAssertEqual(store.fixture(fixture.id)?.score,fixture.score)
         let imported=try XCTUnwrap(store.publicReport("26-ARS-COV"))
-        XCTAssertEqual(imported.events.first?.minute,8)
-        XCTAssertEqual(imported.events.first?.playerID,"Q18962")
+        // Arsenal 3-0 Coventry City: Kai Havertz opened the scoring in the 15th minute.
+        XCTAssertEqual(imported.events.first?.minute,15)
+        XCTAssertEqual(imported.events.first?.playerID,"Q27310755")
         XCTAssertEqual(imported.sourceURL?.host,"en.wikipedia.org")
         let migrated:Season?=try db.get("season-v1")
         XCTAssertEqual(migrated?.publicReports?["26-ARS-COV"]?.revision,imported.revision)
@@ -202,8 +206,9 @@ final class DeviceTests:XCTestCase {
         let real=store.standings(false)
         XCTAssertEqual(store.standings(true).map(\.pts),real.map(\.pts))
         XCTAssertTrue(try db.saved().isEmpty)
-        XCTAssertEqual(store.leaders(false,stat:"goals").first?.id,"Q24084301")
-        XCTAssertTrue(store.leaders(false,stat:"assists").isEmpty)
+        XCTAssertNotNil(bundledLeaders?["goals"]?.rows.first)
+        XCTAssertEqual(store.leaders(false,stat:"goals").first?.id,bundledLeaders?["goals"]?.rows.first?.id)
+        XCTAssertEqual(store.leaders(false,stat:"assists").isEmpty,bundledLeaders?["assists"]?.rows.isEmpty ?? true)
         XCTAssertEqual(store.leaders(true,stat:"goals").map(\.count),store.leaders(false,stat:"goals").map(\.count))
         let before=try XCTUnwrap(real.first{$0.club==fixture.home})
         store.saved=[SavedMatch(id:fixture.id,start:1,score:[3,0])]
@@ -237,8 +242,8 @@ final class DeviceTests:XCTestCase {
 
     func testNewsSourcesMergeFreshTrustedArticlesWhenTheAggregatorFailsOrReturnsNoCurrentStories() async throws {
         let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-02T12:00:00Z"))
-        let latest = "https://www.getfootballnewsitaly.com/2026/inter-vs-roma-match-report/"
-        let other = "https://www.theguardian.com/football/2026/dec/02/serie-a-roundup"
+        let latest = "https://www.bbc.co.uk/sport/football/articles/c0arsenal-chelsea-report"
+        let other = "https://www.theguardian.com/football/2026/dec/02/premier-league-roundup"
         func feed(_ items: String) -> Data {
             Data(("<rss xmlns:News=\"https://www.bing.com/news\"><channel>" + items + "</channel></rss>").utf8)
         }
@@ -249,20 +254,20 @@ final class DeviceTests:XCTestCase {
         let tuesday = "Tue, 01 Dec 2026 08:00:00 GMT"
         let monday = "Mon, 30 Nov 2026 08:00:00 GMT"
         let old = "Sun, 01 Nov 2026 08:00:00 GMT"
-        let firstTitle = "Serie A: Inter and Roma match report"
-        let secondTitle = "Serie A roundup: Milan fixtures"
+        let firstTitle = "Premier League: Arsenal and Chelsea match report"
+        let secondTitle = "Premier League roundup: Liverpool fixtures"
         let direct = feed(
             item(firstTitle, latest, wednesday) +
-            item("Serie A: stale story", "https://www.getfootballnewsitaly.com/2026/old-story/", old) +
-            item("Serie A: lookalike domain", "https://getfootballnewsitaly.com.example.invalid/story", wednesday)
+            item("Premier League: stale story", "https://www.bbc.co.uk/sport/football/articles/c0old-story", old) +
+            item("Premier League: lookalike domain", "https://bbc.co.uk.example.invalid/story", wednesday)
         )
         let indexedPage = "https://www.bing.com/news/apiclick.aspx?ref=FexRss&amp;url=https%3A%2F%2Fwww.theguardian.com%2Ffootball%2F2026%2F"
         let outlet = "<News:Source>The Guardian</News:Source>"
         let indexed = feed(
-            item(secondTitle, indexedPage + "dec%2F02%2Fserie-a-roundup", tuesday, source: outlet) +
-            item(firstTitle, indexedPage + "nov%2F30%2Fserie-a-report", monday, source: outlet)
+            item(secondTitle, indexedPage + "dec%2F02%2Fpremier-league-roundup", tuesday, source: outlet) +
+            item(firstTitle, indexedPage + "nov%2F30%2Fpremier-league-report", monday, source: outlet)
         )
-        let staleAggregator = feed(item("Serie A: previous month", "https://news.google.com/rss/articles/old", old,
+        let staleAggregator = feed(item("Premier League: previous month", "https://news.google.com/rss/articles/old", old,
                                         source: "<source url=\"https://www.bbc.com\">BBC</source>"))
         let aggregatorResults: [Data?] = [nil, feed(""), staleAggregator]
         for aggregatorResult in aggregatorResults {
@@ -271,7 +276,7 @@ final class DeviceTests:XCTestCase {
                 case .google:
                     guard let aggregatorResult else { throw URLError(.timedOut) }
                     return aggregatorResult
-                case .getItalianFootballNews: return direct
+                case .bbcSport: return direct
                 case .bingEngland: return indexed
                 default: throw URLError(.unsupportedURL)
                 }
@@ -285,9 +290,9 @@ final class DeviceTests:XCTestCase {
     func testChineseNewsEditionsReadLocalFormatsAndExcludeOldOrUnrelatedItems() async throws {
         let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-02T12:00:00Z"))
         let dqd = Data("""
-            {"label":"意甲","articles":[
-              {"title":"米兰本轮赛程","published_at":"2026-12-02 17:30:00","url":"https://www.dongqiudi.com/articles/100","is_business_ad":0},
-              {"title":"意甲上月赛程","published_at":"2026-11-01 16:00:00","url":"https://www.dongqiudi.com/articles/101"},
+            {"label":"英超","articles":[
+              {"title":"曼城本轮赛程","published_at":"2026-12-02 17:30:00","url":"https://www.dongqiudi.com/articles/100","is_business_ad":0},
+              {"title":"英超上月赛程","published_at":"2026-11-01 16:00:00","url":"https://www.dongqiudi.com/articles/101"},
               {"title":"赞助推广","published_at":"2026-12-02 18:00:00","url":"https://www.dongqiudi.com/articles/102","is_business_ad":1}
             ]}
             """.utf8)
@@ -295,7 +300,7 @@ final class DeviceTests:XCTestCase {
             guard source == .dongqiudi else { throw URLError(.timedOut) }
             return dqd
         }
-        XCTAssertEqual(chinese.map(\.title), ["米兰本轮赛程"])
+        XCTAssertEqual(chinese.map(\.title), ["曼城本轮赛程"])
         XCTAssertEqual(chinese.first?.link.absoluteString, "https://www.dongqiudi.com/articles/100")
         XCTAssertEqual(chinese.first?.publisher, "懂球帝")
         XCTAssertEqual(chinese.first?.published, ISO8601DateFormatter().date(from: "2026-12-02T09:30:00Z"))
@@ -309,16 +314,16 @@ final class DeviceTests:XCTestCase {
         }
         let recent = "Wed, 02 Dec 2026 08:00:00 GMT"
         let ltn = "https%3A%2F%2Fsports.ltn.com.tw%2Fnews%2Fbreakingnews%2F"
-        let items = bingItem("義甲本輪賽程", ltn + "100", recent)
-            + bingItem("義甲上月賽程", ltn + "101", "Sun, 01 Nov 2026 08:00:00 GMT")
+        let items = bingItem("英超本輪賽程", ltn + "100", recent)
+            + bingItem("英超上月賽程", ltn + "101", "Sun, 01 Nov 2026 08:00:00 GMT")
             + bingItem("NBA籃球總決賽", ltn + "102", recent)
-            + bingItem("義甲賽事報道", "https%3A%2F%2Fltn.com.tw.example.invalid%2Fstory", recent)
+            + bingItem("英超賽事報道", "https%3A%2F%2Fltn.com.tw.example.invalid%2Fstory", recent)
         let bing = Data(("<rss xmlns:News=\"https://www.bing.com/news\"><channel>" + items + "</channel></rss>").utf8)
         let taiwan = try await LeagueNewsFeed.load(for: .zhHant, now: now) { source, _ in
             guard source == .bingTaiwan else { throw URLError(.timedOut) }
             return bing
         }
-        XCTAssertEqual(taiwan.map(\.title), ["義甲本輪賽程"])
+        XCTAssertEqual(taiwan.map(\.title), ["英超本輪賽程"])
         XCTAssertEqual(taiwan.first?.link.absoluteString, "https://sports.ltn.com.tw/news/breakingnews/100")
         XCTAssertEqual(taiwan.first?.publisher, "自由時報")
     }
@@ -728,14 +733,14 @@ final class DeviceTests:XCTestCase {
     }
     func testBundledBiographyMatchesTheReportedGoalkeeperByID() throws {
         let biographies=try XCTUnwrap(PlayerBiographies.bundled)
-        let goalkeeper=try XCTUnwrap(biographies.byPlayer["Q4201935"])
-        XCTAssertEqual(goalkeeper.heightCm,193)
-        XCTAssertEqual(goalkeeper.foot,"right")
-        XCTAssertEqual(URL(string:try XCTUnwrap(goalkeeper.footSource))?.host,"www.acmilan.com")
-        XCTAssertEqual(goalkeeper.birthplace.flatMap{biographies.labels[$0]?.name},"San Felice a Cancello")
-        XCTAssertEqual(goalkeeper.citizenships,["Q38"])
-        XCTAssertEqual(biographies.labels["Q38"]?.display(.ja),"イタリア")
-        XCTAssertNotEqual(biographies.byPlayer["Q110137666"]?.birthplace,goalkeeper.birthplace)
+        // James Trafford (Manchester City).
+        let goalkeeper=try XCTUnwrap(biographies.byPlayer["Q107985608"])
+        XCTAssertEqual(goalkeeper.heightCm,197)
+        XCTAssertEqual(goalkeeper.birthplace.flatMap{biographies.labels[$0]?.name},"Cockermouth")
+        XCTAssertEqual(goalkeeper.citizenships,["Q145"])
+        XCTAssertEqual(goalkeeper.sportCountries,["Q21"])
+        XCTAssertEqual(biographies.labels["Q145"]?.display(.ja),"イギリス")
+        XCTAssertNotEqual(biographies.byPlayer["Q100271491"]?.birthplace,goalkeeper.birthplace)
     }
 
     func testPlayerEvidenceAndUnknownLegacyValuesSurviveDatabaseReopen() throws {
@@ -849,17 +854,17 @@ final class DeviceTests:XCTestCase {
         defer {try? FileManager.default.removeItem(at:url)}
         let store=LeagueStore(databaseURL:url)
         store.boot()
-        let thuram=try XCTUnwrap(store.book?.players.first{$0.qid=="Q19903718"})
-        XCTAssertEqual(thuram.birthDate,"1997-08-06")
-        XCTAssertEqual(thuram.wikidataBirthDate,thuram.birthDate)
-        XCTAssertNil(thuram.recentAppearances)
-        let bastoni=try XCTUnwrap(store.book?.players.first{$0.en=="Alessandro Bastoni"})
-        let pos=try XCTUnwrap(bastoni.positionEvidence?.first{$0.slot=="CB"})
+        let dias=try XCTUnwrap(store.book?.players.first{$0.qid=="Q21621168"})
+        XCTAssertEqual(dias.birthDate,"1997-05-14")
+        XCTAssertEqual(dias.wikidataBirthDate,dias.birthDate)
+        XCTAssertNil(dias.recentAppearances)
+        let guehi=try XCTUnwrap(store.book?.players.first{$0.en=="Marc Guéhi"})
+        let pos=try XCTUnwrap(guehi.positionEvidence?.first{$0.slot=="CB"})
         XCTAssertEqual(pos.name(.zh),"中后卫")
         XCTAssertEqual(pos.name(.ja),"センターバック")
         let stored=try XCTUnwrap(Database(url:url).get("season-v1",as:Season.self))
-        let savedBastoni=try XCTUnwrap(stored.players.first{$0.id==bastoni.id})
-        XCTAssertEqual(savedBastoni.positionEvidence?.first{$0.slot=="CB"}?.en,"Centre-back")
+        let savedGuehi=try XCTUnwrap(stored.players.first{$0.id==guehi.id})
+        XCTAssertEqual(savedGuehi.positionEvidence?.first{$0.slot=="CB"}?.en,"Centre-back")
         let f:Payload=["home":"ARS","away":"MCI","status":"scheduled","kickoff":100000.0]
         let early:String=try vm.call("Device","eligible",[f,13600.0,false])
         let after:String=try vm.call("Device","eligible",[f,200000.0,false])
@@ -1063,9 +1068,9 @@ extension DeviceTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let now = Date()
         func story(_ id: Int, age: TimeInterval) throws -> LeagueHeadline {
-            LeagueHeadline(title: "Serie A report \(id)", publisher: "Get Italian Football News",
+            LeagueHeadline(title: "Premier League report \(id)", publisher: "BBC Sport",
                            published: now.addingTimeInterval(-age),
-                           link: try XCTUnwrap(URL(string: "https://www.getfootballnewsitaly.com/reports/\(id)/")))
+                           link: try XCTUnwrap(URL(string: "https://www.bbc.co.uk/sport/football/articles/report-\(id)")))
         }
         let previous = try (0..<24).map { try story($0, age: Double($0 + 1) * 3600) }
         let expired = try story(90, age: 16 * 86_400)
@@ -1081,8 +1086,8 @@ extension DeviceTests {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let link = try XCTUnwrap(URL(string: "https://www.getfootballnewsitaly.com/2026/inter-vs-roma-match-report/"))
-        let article = LeagueHeadline(title: "Serie A: Inter and Roma match report", publisher: "Get Italian Football News",
+        let link = try XCTUnwrap(URL(string: "https://www.bbc.co.uk/sport/football/articles/c0arsenal-chelsea-report"))
+        let article = LeagueHeadline(title: "Premier League: Arsenal and Chelsea match report", publisher: "BBC Sport",
                                      published: Date(), link: link)
         var requests = 0
         let store = LeagueNewsStore(defaults: defaults, load: { _ in
@@ -1254,9 +1259,11 @@ extension DeviceTests {
         milan.language = .zh
         XCTAssertEqual(milan.book?.fixtures.count, 380)
         let parma = try XCTUnwrap(milan.nextFixture)
-        XCTAssertEqual(parma.id, "26-ARS-NEW")
+        XCTAssertEqual(parma.id, milan.upcomingFixtures(for: "ARS", at: decemberFirst).first?.id)
+        XCTAssertTrue([parma.home, parma.away].contains("ARS"))
+        XCTAssertNotEqual(parma.status, "final")
         XCTAssertEqual(milan.gate(parma), "open")
-        XCTAssertEqual(milan.fixture("26-ARS-COV")?.score, [0,1])
+        XCTAssertEqual(milan.fixture("26-ARS-COV")?.score, [3,0])
 
         let articles = try publishedHeadlines()
         // Old cache plus an offline refresh exercises the same feed fallback as the device.
@@ -1485,22 +1492,22 @@ extension DeviceTests {
         store.boot()
         store.clubID = "ARS"
         store.language = .zh
-        let fixture = try XCTUnwrap(store.book?.fixtures.first { $0.home == "COV" && $0.away == "ARS" })
-        XCTAssertEqual(fixture.score, [0, 1])
-        XCTAssertEqual(store.nextFixture?.away, "NEW")
+        let fixture = try XCTUnwrap(store.book?.fixtures.first { $0.home == "ARS" && $0.away == "COV" })
+        XCTAssertEqual(fixture.score, [3, 0])
+        XCTAssertEqual(store.nextFixture?.id, store.upcomingFixtures(for: "ARS", at: decemberFirst.timeIntervalSince1970).first?.id)
         let goal = try XCTUnwrap(store.publicReport(fixture.id)?.events.first)
-        XCTAssertEqual(goal.playerID, "Q18962")
-        XCTAssertEqual(goal.minute, 8)
+        XCTAssertEqual(goal.playerID, "Q27310755")
+        XCTAssertEqual(goal.minute, 15)
         let cards = try XCTUnwrap(store.publicBookings(fixture)?.events)
-        XCTAssertEqual(cards.map(\.minute), [12, 58, 90])
-        XCTAssertEqual(cards.last?.added, 1)
+        XCTAssertEqual(cards.map(\.minute), [27, 34])
+        XCTAssertEqual(cards.last?.added, 0)
         let phone = CGSize(width: 375, height: 812)
         let club = try XCTUnwrap(store.club("ARS"))
         let roster = (store.book?.players ?? []).filter { $0.club == club.id }
         XCTAssertGreaterThanOrEqual(roster.count, 11)
-        let profile = try XCTUnwrap(roster.first { $0.id == "Q4201935" })
+        let profile = try XCTUnwrap(roster.first { $0.id == "Q19665907" })  // David Raya
         let realReplay = try XCTUnwrap(store.realReplayTimeline(fixture))
-        XCTAssertEqual(realReplay.entries.first?.second, 480)
+        XCTAssertEqual(realReplay.entries.first?.second, 900)
         try await captureStoreScreen("SeasonSchedule-375", view: RootView(initialTab: .replays),
                                      store: store, display: store.display, viewport: phone, embedsNavigation: false)
         try await captureStoreScreen("FixtureReal-375", view: FixtureView(id: fixture.id),

@@ -13,7 +13,7 @@ function play(i,instructions){
   Engine.advance(s,s.start+10800);return s;
 }
 
-test('passes and shots are typed with the measured Serie A types',()=>{
+test('passes and shots are typed with the measured Premier League types',()=>{
   Engine.configure(model);
   assert.equal(Engine.passTypeOf({x:96,y:6},{x:93,y:30},{cross:true,high:false}),'cutback');
   assert.equal(Engine.passTypeOf({x:80,y:8},{x:96,y:36},{cross:true,high:true}),'earlyCross');
