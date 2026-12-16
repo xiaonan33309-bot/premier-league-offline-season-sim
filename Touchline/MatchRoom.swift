@@ -23,6 +23,10 @@ struct MatchRoom:View{
             MatchPresentation(game:g)
             if g.phase=="playing" || g.phase=="break" {
                 MatchSpeedControl(speed:Int(g.speed ?? 1))
+                Button{l.finishNowReporting(g.fixture)}label:{
+                    Label(l.tr("直接出结果","Show the result now","すぐに結果を見る"),systemImage:"forward.end.fill")
+                        .font(.subheadline.weight(.semibold)).frame(maxWidth:.infinity,minHeight:40)
+                }.buttonStyle(.bordered).tint(Ink.leaf).accessibilityIdentifier("match.finishNow")
             }
             if g.phase=="playing",let added=g.added {
                 Label(l.tr("本半场至少补时 \(added/60) 分钟","At least \(added/60) minutes added this half","このハーフの追加時間は最低\(added/60)分"),systemImage:"timer").font(.subheadline.bold()).foregroundStyle(Ink.leaf)
@@ -68,7 +72,7 @@ struct MatchRoom:View{
             ToolbarItem(placement: .topBarLeading) {
                 Group {
                     if let game = matchDisplay.game, l.canControl(game) {
-                        Button(l.tr("退出比赛","Leave match","試合を退出")) { confirmExit = true }
+                        Button(l.tr("离开","Leave","退出")) { confirmExit = true }
                     } else {
                         Button(l.tr("关闭","Close","閉じる")) { l.leaveGame() }
                     }
@@ -87,14 +91,13 @@ struct MatchRoom:View{
         }
         .interactiveDismissDisabled(matchDisplay.game.map{l.canControl($0)} ?? false)
         .confirmationDialog(l.tr("退出这场模拟？","Leave this match?","試合を退出しますか？"),isPresented:$confirmExit,titleVisibility:.visible){
-            Button(l.tr("退出比赛","Leave match","試合を退出"),role:.destructive){l.leaveGame()}
-            Button(l.tr("继续比赛","Keep playing","試合を続ける"),role:.cancel){}
+            Button(l.tr("后台继续比赛","Keep it running in the background","バックグラウンドで続ける")){l.backgroundGame()}
+            Button(l.tr("暂停并退出","Pause and leave","一時停止して退出")){l.leaveGame()}
+            Button(l.tr("继续观看","Keep watching","観戦を続ける"),role:.cancel){}
         }message:{
-            if let id=matchDisplay.game?.fixture,let kickoff=l.fixture(id)?.kickoff,kickoff>l.now{
-                Text(l.tr("比分和阵容将暂停在当前时刻。请在真实开球前回来续赛。","Your score and lineups will be held. Return before real kickoff to resume.","現在のスコアと布陣を保存します。実際のキックオフ前に再開してください。"))
-            }else{
-                Text(l.tr("真实开球时间已过，现在退出会作废这场模拟。","Real kickoff has passed. Leaving now discards this unfinished match.","実際のキックオフを過ぎました。退出するとこの試合は無効になります。"))
-            }
+            // Background: the match plays on and the assistant makes the substitutions.
+            // Pause (LeagueStore.leaveGame) holds it, to resume any time.
+            Text(l.tr("后台继续：比赛照常进行，由助理换人，随时可以回来接手。暂停：比分和比赛时间停在当前时刻，之后随时继续。","In the background the match plays on and your assistant makes the substitutions; come back any time to take over. Pause holds the score and clock until you resume.","バックグラウンドでは試合が続き、交代はアシスタントが行います。いつでも戻って指揮できます。一時停止ではスコアと時間を保存し、いつでも再開できます。"))
         }
         .sheet(item:$panel){entry in
             if let g=matchDisplay.game{
