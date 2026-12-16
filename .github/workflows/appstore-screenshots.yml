@@ -1,0 +1,27 @@
+name: App Store screenshots
+
+# Replaces the editable App Store version's iPhone screenshots with docs/appstore.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, claude/project-thread-n9edca]
+    paths: [docs/appstore/**, Tools/upload-store-screenshots.py]
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: pip install -q pyjwt cryptography requests
+      - name: Upload screenshots
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_APP_ID: '6847717608'
+        run: python3 Tools/upload-store-screenshots.py docs/appstore

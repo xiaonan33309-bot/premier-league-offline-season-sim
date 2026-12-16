@@ -1465,6 +1465,11 @@ extension DeviceTests {
                                          store: store, display: display)
             try await captureStoreScreen("StoreReport-\(tag)", view: ReportView(sim: true, id: fixture.id, openedPlayer: player),
                                          store: store, display: display)
+            try await captureStoreScreen("StoreFormation-\(tag)", view: MatchLineupView(fixture: fixture.id),
+                                         store: store, display: display)
+            beforeKickoff.language = language
+            try await captureStoreScreen("StoreHome-\(tag)", view: RootView(), store: beforeKickoff,
+                                         display: beforeKickoff.display, embedsNavigation: false)
         }
     }
 
