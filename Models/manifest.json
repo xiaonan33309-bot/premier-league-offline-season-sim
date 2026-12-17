@@ -10,8 +10,8 @@
   "sha256": "5c35b423be753af8b252e51d7ecf962b7912ee6f113e7e6b97b5672b14828666"
  },
  "availability": {
-  "version": 2026121618,
+  "version": 2026121714,
   "path": "Models/availability.json",
-  "sha256": "cc9ddd23261c273fcdf26bab079abddf957da762ff256caccbf638ca0f28eb3a"
+  "sha256": "592b1bb33f68b331c18bf71ab4c386573502d796cd8e2d8c176d70049729a5cd"
  }
 }
