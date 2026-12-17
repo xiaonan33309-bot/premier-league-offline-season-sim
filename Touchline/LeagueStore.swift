@@ -88,16 +88,17 @@ final class LeagueStore: ObservableObject {
     /// Nil when no sync is on screen (none running, finished or cancelled).
     @Published private(set) var openSync:OpenSyncProgress?
     private var openSyncTask:Task<Void,Never>?
-    /// Every open runs the full sync (scores and player data); a return within reopenInterval does not repeat it.
-    private var launchSyncDone=false
+    /// The day (local calendar) the sync shown on open last finished or was cancelled.
+    /// Opening the app syncs at most once a day (TestFlight feedback 2026-12-17: it synced
+    /// again right after a sync); pull to refresh and Settings still update at any time.
+    private var lastOpenSync: Date?
     @Published private(set) var lastAutoUpdate: Date?
     private var autoUpdateStarted: Double = -.infinity
     private var lastFullUpdate: Date?
-    /// Sync policy, not a user setting: every open refreshes scores, kickoff times, squads
-    /// and player data (user rule 2026-12-13; the cover has a cancel button). Background
-    /// refreshes in between still follow quickUpdateInterval and the daily full pass.
+    /// Sync policy, not a user setting: the first open of each day refreshes scores, kickoff
+    /// times, squads and player data (user rules 2026-12-13 and 2026-12-17; the cover has a
+    /// cancel button). Background refreshes in between follow quickUpdateInterval.
     static let quickUpdateInterval: Double = 600
-    static let reopenInterval: Double = 60
     /// Fewest players an open squad file may list for a club before its current squad is kept.
     static let minimumOpenSquad = 18
     static let fullUpdateInterval: Double = 86_400
@@ -106,7 +107,10 @@ final class LeagueStore: ObservableObject {
     @Published var opening=false
     @Published private(set) var draftRevision=0
     private var boardCache:[String:[BoardSlot]]=[:]
-    @Published var notice=""
+    @Published var notice="" {didSet{if notice.isEmpty {noticeFixture=nil}}}
+    /// The fixture whose start or resume raised the notice, so its button can retry it or
+    /// open that fixture's lineup.
+    @Published var noticeFixture:String?
     @Published var sourceState="seed"
     @Published var lastSync: Date?
     @Published private(set) var lastUpdateChannel: DataUpdateChannel?
@@ -251,6 +255,7 @@ final class LeagueStore: ObservableObject {
             book=current
             lastAutoUpdate=try disk.get("auto-update")
             lastFullUpdate=try? disk.get("full-update")
+            lastOpenSync=try? disk.get("open-sync")
             recomputeOutlook()
             // A foreground cold launch cannot distinguish a force-quit from an OS termination.
             // A wake explicitly delivered by iOS can continue a background match on this boot.
@@ -694,29 +699,41 @@ final class LeagueStore: ObservableObject {
         guard !Task.isCancelled else{return}
         await refresh(channel:.calendar)
     }
-    /// Opening the app syncs first, on screen, with progress and a cancel button: scores
-    /// and the full player data (squads, availability, bookings, minutes) every time.
+    /// The first open of the day syncs first, on screen, with progress and a cancel button:
+    /// scores and the full player data (squads, availability, bookings, minutes). Later
+    /// opens that day, coming back to the app and regaining a connection do not repeat it.
     /// Simulations never wait for it: they run on saved data.
     func startOpenSync() {
         guard openSyncTask == nil,automaticUpdates,book != nil,foreground,online==true,!syncing,!autoUpdating,
-              !launchSyncDone || now-autoUpdateStarted>Self.reopenInterval else{return}
-        let force=true
-        launchSyncDone=true
+              Self.openSyncDue(last:lastOpenSync,at:Date()) else{return}
         openSync=OpenSyncProgress(fraction:0,step:"model")
         openSyncTask=Task{[weak self] in
-            await self?.refreshOnOpen(force:force)
+            await self?.refreshOnOpen(force:true)
             guard let self else{return}
             if !Task.isCancelled {
+                // A sync cut short by a lost connection is tried again on the next open.
+                if self.online==true {self.markOpenSync()}
                 self.openSync=OpenSyncProgress(fraction:1,step:"done")
                 try? await Task.sleep(for:.milliseconds(350))
             }
             self.openSync=nil;self.openSyncTask=nil
         }
     }
-    /// Stop the sync shown on open; the app carries on with the data it has.
+    /// Whether an open at `date` still needs the day's sync.
+    static func openSyncDue(last:Date?,at date:Date,calendar:Calendar = .current)->Bool {
+        guard let last else{return true}
+        return !calendar.isDate(last,inSameDayAs:date) || last>date
+    }
+    private func markOpenSync() {
+        lastOpenSync=Date()
+        try? db?.set("open-sync",lastOpenSync)
+    }
+    /// Stop the sync shown on open; the app carries on with the data it has, and the
+    /// cover does not come back until tomorrow.
     func cancelOpenSync() {
         openSyncTask?.cancel();openSyncTask=nil
         openSync=nil
+        markOpenSync()
     }
     private func syncStep(_ fraction:Double,_ step:String) {
         guard let current=openSync,fraction>current.fraction else{return}
@@ -1189,18 +1206,19 @@ final class LeagueStore: ObservableObject {
             material.teams=[f.home,f.away].enumerated().map{i,club in seasonSquad(club,before:f.id,from:given[i])}
             var drafts=material.selections
             if controller>=0,let chosen:Draft=try db.get("draft-"+manager){drafts[controller]=chosen}
-            // A player suspended by real bookings is replaced by the best available one,
-            // in the manager's saved lineup and in a real lineup used for the other side.
-            for i in drafts.indices {
-                let squad=material.teams[i],out=Set(squad.filter{$0.seasonAbsence != nil}.map(\.id))
-                guard !out.isEmpty else{continue}
-                if drafts[i].ids.contains(where:{$0.map(out.contains) ?? false}) {
-                    let kept=drafts[i].ids.map{$0.flatMap{out.contains($0) ? nil:$0}}
-                    drafts[i].ids=(try? vm.call("Device","draft",[try squad.object(),drafts[i].shape,try kept.object(),(drafts[i].layout as Any?) ?? NSNull(),(f.kickoff as Any?) ?? NSNull()],as:[String?].self)) ?? kept
+            // A saved lineup can go stale when the data changes after it was picked: a player
+            // injured, suspended, gone from the squad or given another player's number.
+            // The manager is told who and why and changes the lineup themselves (user ask
+            // 2026-12-17); the real lineup used for the other side gets the best available
+            // player in each such slot.
+            if controller>=0 {
+                let issues=Self.lineupIssues(drafts[controller],squad:material.teams[controller],known:book?.players ?? [])
+                if !issues.isEmpty {throw GameError.message(Self.lineupNotice(issues))}
+            }
+            for i in drafts.indices where i != controller && !drafts[i].ids.isEmpty {
+                drafts[i]=Self.repairedDraft(drafts[i],squad:material.teams[i]) { ids in
+                    try? vm.call("Device","draft",[try material.teams[i].object(),drafts[i].shape,try ids.object(),(drafts[i].layout as Any?) ?? NSNull(),(f.kickoff as Any?) ?? NSNull()],as:[String?].self)
                 }
-                // A substitute promoted into the XI leaves the explicit bench too.
-                let starting=Set(drafts[i].ids.compactMap{$0})
-                drafts[i].bench=drafts[i].bench?.filter{!out.contains($0) && !starting.contains($0)}
             }
             let start=now
             let form:[[String:Double]]=try vm.call("Feeds","teamForm",[try checked.object(),try (book?.fixtures ?? []).object(),try (book?.clubs ?? []).object(),start,book?.season ?? ""])
@@ -1220,7 +1238,69 @@ final class LeagueStore: ObservableObject {
             try persist()
             if quick {try finishNow(id)}
             else if interactive{viewGame(id)}
-        }catch{if interactive{notice=error.localizedDescription}}
+        }catch{if interactive{noticeFixture=id;notice=error.localizedDescription}}
+    }
+    /// Players in the manager's saved lineup for `fixture` who cannot play it, with why.
+    func lineupIssues(_ club:String,before fixture:String?)->[LineupIssue] {
+        let draft=draft(club)
+        guard !draft.ids.isEmpty else{return []}
+        return Self.lineupIssues(draft,squad:seasonSquad(club,before:fixture),known:book?.players ?? [])
+    }
+    /// Starters, then bench players, who cannot be named: injured, suspended (real bookings
+    /// or this season's sent-offs), no longer in the squad, or wearing a starter's number.
+    static func lineupIssues(_ draft:Draft,squad:[Player],known:[Player])->[LineupIssue] {
+        let byID=Dictionary(squad.map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
+        let names=Dictionary(known.map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
+        var issues:[LineupIssue]=[],numbers=Set<Int>(),seen=Set<String>()
+        func check(_ id:String,starter:Bool) {
+            guard seen.insert(id).inserted else{return}
+            guard let p=byID[id] else{
+                issues.append(LineupIssue(id:id,player:names[id],reason:.left,starter:starter));return
+            }
+            let reason:LineupIssue.Reason?
+            if p.availability=="out" {reason = .injured}
+            else if p.availability=="suspended" || p.seasonAbsence != nil {reason = .suspended}
+            else if p.en.isEmpty || !(p.number.map{(1...99).contains($0)} ?? false) {reason = .unregistered}
+            else if !numbers.insert(p.number!).inserted {reason = .number}
+            else {reason=nil}
+            if let reason {issues.append(LineupIssue(id:id,player:p,reason:reason,starter:starter))}
+        }
+        for id in draft.ids.compactMap({$0}) {check(id,starter:true)}
+        for id in draft.bench ?? [] {check(id,starter:false)}
+        return issues
+    }
+    /// The notice key for a kickoff stopped by `issues`: "lineup-players" and one line per player.
+    static func lineupNotice(_ issues:[LineupIssue])->String {
+        (["lineup-players"]+issues.map{"\($0.starter ? 1:0)\t\($0.reason.rawValue)\t\($0.id)"}).joined(separator:"\n")
+    }
+    /// A saved lineup brought up to date with the squad: unavailable starters replaced by
+    /// `fill` (the engine's own pick for the empty slots) and the bench kept to players who
+    /// can still be named, without a starter or a shirt number twice.
+    static func repairedDraft(_ draft:Draft,squad:[Player],fill:([String?]) -> [String?]?) -> Draft {
+        let byID=Dictionary(squad.map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
+        func eligible(_ id:String) -> Player? {
+            guard let p=byID[id],!p.en.isEmpty,let n=p.number,(1...99).contains(n),
+                  !["out","suspended"].contains(p.availability),p.seasonAbsence == nil else{return nil}
+            return p
+        }
+        var out=draft
+        var numbers=Set<Int>(),seen=Set<String>()
+        let kept:[String?]=draft.ids.map{id in
+            guard let id,let p=eligible(id),let n=p.number,!seen.contains(id),numbers.insert(n).inserted else{return nil}
+            seen.insert(id);return id
+        }
+        // Ask the engine even when nothing was dropped: it also checks goalkeeper slots.
+        if let filled=fill(kept),filled.count==kept.count,!filled.contains(where:{$0 == nil}) {out.ids=filled}
+        else if kept != draft.ids {out.ids=kept}
+        if let bench=draft.bench {
+            let starting=Set(out.ids.compactMap{$0})
+            var used=Set(out.ids.compactMap{$0}.compactMap{byID[$0]?.number}),named=Set<String>()
+            out.bench=bench.filter{id in
+                guard !starting.contains(id),!named.contains(id),let p=eligible(id),let n=p.number,used.insert(n).inserted else{return false}
+                named.insert(id);return true
+            }
+        }
+        return out
     }
     /// Plays the rest of a started match at once and records the result. A paused match is
     /// resumed first. The match room, if this match is on screen, shows the full-time view.
@@ -1341,8 +1421,15 @@ final class LeagueStore: ObservableObject {
             viewGame(id)
         }catch{
             release(id)
+            noticeFixture=id
             notice=error.localizedDescription
         }
+    }
+    /// The notice's "Try again": the start or resume that failed, once more.
+    func retryNotice() async {
+        guard let id=noticeFixture else{notice="";return}
+        notice=""
+        if matches.contains(where:{$0.id==id}) {await openGame(id)} else {await start(id)}
     }
     private func viewGame(_ id:String) {
         guard matches.contains(where:{$0.id==id && $0.pausedAt==nil}) else{return}
