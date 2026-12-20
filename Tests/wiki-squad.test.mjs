@@ -84,3 +84,23 @@ test('the bundled roster holds the registered players the open squad file droppe
   assert.ok(!seed.players.some(p=>/F\.C\.$|^Captain$|Keynes/.test(p.en)));
   const ids=seed.players.map(p=>p.id);assert.equal(new Set(ids).size,ids.length);
 });
+
+test('a kickoff from the downloaded open squad file still names the players the club pages added',()=>{
+  // The open file the app downloads has no wikipedia rows; the league keeps them.
+  const chelsea=Feeds.matchSquad('CHE',open,seed.players);
+  const sanchez=chelsea.find(p=>p.en==='Robert Sánchez');
+  assert.ok(sanchez);assert.equal(sanchez.listedBy,'wikipedia');
+  assert.equal(sanchez.availability,'unknown');assert.equal(sanchez.statsCovered,false);
+  assert.equal(chelsea.length,seed.players.filter(p=>p.club==='CHE').length);
+  // Once the open file lists him (same item), he is not named twice.
+  const later=[...open,{...seed.players.find(p=>p.id===sanchez.id),id:'CHE-robertsanchez',listedBy:undefined}];
+  assert.equal(Feeds.matchSquad('CHE',later,seed.players).filter(p=>p.qid===sanchez.qid).length,1);
+  // A move the open file already shows takes him out of Chelsea's squad.
+  const moved=[...open,{...seed.players.find(p=>p.id===sanchez.id),club:'ARS',listedBy:undefined}];
+  assert.ok(!Feeds.matchSquad('CHE',moved,seed.players).some(p=>p.qid===sanchez.qid));
+  assert.equal(Feeds.matchSquad('ARS',moved,seed.players).filter(p=>p.qid===sanchez.qid).length,1);
+  // Another club's additions stay with that club; players without an item are kept too.
+  assert.ok(!chelsea.some(p=>p.en==='Piero Hincapié'));
+  assert.ok(Feeds.matchSquad('ARS',open,seed.players).some(p=>p.en==='Piero Hincapié'));
+  assert.ok(Feeds.matchSquad('COV',open,seed.players).some(p=>p.en==='Isaac Moore'));
+});
