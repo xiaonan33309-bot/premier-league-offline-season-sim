@@ -1,0 +1,41 @@
+name: App Store review status
+
+# Prints the App Store versions, review submissions and builds of the app.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-n9edca]
+    paths: [.github/workflows/asc-status.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query App Store Connect
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+        run: |
+          pip install -q pyjwt cryptography requests
+          python3 - <<'PY'
+          import os, time, jwt, requests
+          now = int(time.time())
+          tok = jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"},
+                           os.environ["ASC_KEY_P8"].strip() + "\n", algorithm="ES256", headers={"kid": os.environ["ASC_KEY_ID"], "typ": "JWT"})
+          H = {"Authorization": f"Bearer {tok}"}
+          A = "https://api.appstoreconnect.apple.com/v1"
+          get = lambda p, **q: requests.get(A + p, headers=H, params=q).json()
+          app = "6847717608"
+          for v in get(f"/apps/{app}/appStoreVersions", limit=3)["data"]:
+              a = v["attributes"]
+              print("VERSION", a["versionString"], a["appStoreState"], a.get("appVersionState"), a["releaseType"])
+          for s in get("/reviewSubmissions", **{"filter[app]": app, "limit": 5})["data"]:
+              a = s["attributes"]
+              print("SUBMISSION", s["id"], a["state"], a.get("submittedDate"))
+          for b in get("/builds", **{"filter[app]": app, "limit": 3})["data"]:
+              print("BUILD", b["attributes"]["version"], b["attributes"]["processingState"])
+          PY
