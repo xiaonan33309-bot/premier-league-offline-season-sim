@@ -759,7 +759,7 @@ extension LeagueStore{
         if key=="claims"{return tr("出击摘高球","Crosses claimed","ハイボール処理")}
         if key=="concededOnPitch"{return tr("场上失球","Conceded on pitch","出場中の失点")}
         if key=="simXG"{return tr("模拟预期进球（xG）","Simulated expected goals (xG)","シミュレーションの期待得点（xG）")}
-        guard let i=statKeys.firstIndex(of:key) else{return key};return tr(a[i][0],a[i][1],a[i][2])
+        guard let i=statKeys.firstIndex(of:key) else{return key};return tr(a[i][0],LocalizedTemplate(a[i][1]),a[i][2])
     }
 }
 struct SettingsView:View{
@@ -778,6 +778,9 @@ struct SettingsView:View{
                     Text(verbatim:"简体中文").tag(Language.zh)
                     Text(verbatim:"繁體中文").tag(Language.zhHant)
                     Text("English").tag(Language.en);Text("日本語").tag(Language.ja)
+                    Text(verbatim:"Français").tag(Language.fr);Text(verbatim:"Deutsch").tag(Language.de)
+                    Text(verbatim:"Español").tag(Language.es);Text(verbatim:"Italiano").tag(Language.it)
+                    Text(verbatim:"Português").tag(Language.pt)
                 }
             }
             Section{

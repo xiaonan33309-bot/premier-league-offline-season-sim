@@ -635,7 +635,7 @@ struct MatchLineupView: View {
     private func shortName(_ p:ActivePlayer?)->String{
         guard let p else{return ""}
         let name=p.name(l.language)
-        if l.language == .en, let last=name.split(separator:" ").last {return String(last)}
+        if l.language == .en || l.language.isEuropean, let last=name.split(separator:" ").last {return String(last)}
         return name
     }
 

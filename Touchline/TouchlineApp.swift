@@ -573,7 +573,7 @@ private struct MatchdayCountdown: View {
                     }
                     return league.tr("\(minutes)分钟", "\(minutes)m", "\(minutes)分")
                 }()
-                Text(league.tr("距开球 "+value, "Kickoff in "+value, "開始まで "+value))
+                Text(league.tr("距开球 "+value, "Kickoff in \(value)", "開始まで "+value))
                     .font(.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(Ink.leaf)
             }
         }
@@ -1238,7 +1238,7 @@ struct LineupView:View{
         let keeper=index==0,kit=keeper ? "F6D27D":club.homeKit
         let name=p.map{p -> String in
             let full=p.name(l.language)
-            if l.language == .en,let last=full.split(separator:" ").last {return String(last)}
+            if l.language == .en || l.language.isEuropean,let last=full.split(separator:" ").last {return String(last)}
             return full
         } ?? "—"
         let position=slots.indices.contains(index) ? boardPositionName(slots[index],l:l):""

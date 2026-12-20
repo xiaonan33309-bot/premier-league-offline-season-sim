@@ -102,9 +102,13 @@ extension LeagueStore {
     }
 
     func placeLabel(_ place: Int) -> String {
-        tr("第 \(place) 名", ordinal(place), "\(place)位")
+        tr("第 \(place) 名", LocalizedTemplate(ordinal(place)), "\(place)位")
     }
     private func ordinal(_ n: Int) -> String {
+        if language.isEuropean {
+            let f = NumberFormatter(); f.numberStyle = .ordinal; f.locale = language.locale
+            if let text = f.string(from: NSNumber(value: n)) { return text }
+        }
         let suffix = (11...13).contains(n % 100) ? "th" : n % 10 == 1 ? "st" : n % 10 == 2 ? "nd" : n % 10 == 3 ? "rd" : "th"
         return "\(n)\(suffix)"
     }
