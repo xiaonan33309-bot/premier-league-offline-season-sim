@@ -1,8 +1,8 @@
-name: App Store release 1.0.1
+name: App Store release 1.1.0
 
-# Waits for build 1.0.1 (3) to finish processing, gives it to the TestFlight groups,
+# Waits for build 1.1.0 (4) to finish processing, gives it to the TestFlight groups,
 # sets the price (USD 2.00) and worldwide availability, attaches the build to App Store
-# version 1.0.1 and submits it for review. Runs when this file is pushed.
+# version 1.1.0 and submits it for review. Runs when this file is pushed.
 on:
   workflow_dispatch:
   push:
@@ -29,7 +29,7 @@ jobs:
           pip install -q pyjwt cryptography requests
           python3 -u - <<'PY'
           import os, time, json, jwt, requests
-          APP, VERSION, BUILD, PRICE = "6847717608", "1.0.1", "3", ("2.00", "2.0", "1.99")
+          APP, VERSION, BUILD, PRICE = "6847717608", "1.1.0", "4", ("2.00", "2.0", "1.99")
           A = "https://api.appstoreconnect.apple.com"
           def H():
               now = int(time.time())
@@ -68,7 +68,7 @@ jobs:
               call("POST", f"/v1/betaGroups/{g['id']}/relationships/builds", {"data": [{"type": "builds", "id": bid}]}, ok_fail=True)
               external = external or not a.get("isInternalGroup")
           for loc in get(f"/v1/builds/{bid}/betaBuildLocalizations")["data"] or []:
-              call("PATCH", f"/v1/betaBuildLocalizations/{loc['id']}", {"data": {"type": "betaBuildLocalizations", "id": loc["id"], "attributes": {"whatsNew": "Players added from club season pages now make the match squad."}}}, ok_fail=True)
+              call("PATCH", f"/v1/betaBuildLocalizations/{loc['id']}", {"data": {"type": "betaBuildLocalizations", "id": loc["id"], "attributes": {"whatsNew": "Now in French, German, Spanish, Italian and Portuguese. Players added from club season pages now make the match squad."}}}, ok_fail=True)
           if external:
               call("POST", "/v1/betaAppReviewSubmissions", {"data": {"type": "betaAppReviewSubmissions", "relationships": {"build": {"data": {"type": "builds", "id": bid}}}}}, ok_fail=True)
 
@@ -121,9 +121,26 @@ jobs:
                              "relationships": {"app": {"data": {"type": "apps", "id": APP}}}}})["data"]
           vid = ver["id"]
           call("PATCH", f"/v1/appStoreVersions/{vid}/relationships/build", {"data": {"type": "builds", "id": bid}})
-          notes = {"en": "Players added from the club season pages (such as Robert Sánchez) now make the match squad. Squads updated.",
-                   "zh": "修复：从俱乐部赛季页面补充的球员（如罗伯特·桑切斯）现在会进入比赛名单。更新了球员名单。",
-                   "ja": "クラブのシーズンページから追加された選手（ロベルト・サンチェスなど）が試合メンバーに入るようになりました。選手名簿を更新しました。"}
+          notes = {"en": "Now in French, German, Spanish, Italian and Portuguese.\nPlayers added from the club season pages (such as Robert Sánchez) now make the match squad. Squads updated.",
+                   "zh": "新增法语、德语、西班牙语、意大利语和葡萄牙语，按手机语言自动切换。\n修复：从俱乐部赛季页面补充的球员（如罗伯特·桑切斯）现在会进入比赛名单。更新了球员名单。",
+                   "ja": "フランス語、ドイツ語、スペイン語、イタリア語、ポルトガル語に対応しました。\nクラブのシーズンページから追加された選手（ロベルト・サンチェスなど）が試合メンバーに入るようになりました。選手名簿を更新しました。",
+                   "fr": "Désormais en français, allemand, espagnol, italien et portugais.\nLes joueurs ajoutés depuis les pages de saison des clubs (comme Robert Sánchez) figurent maintenant dans le groupe du match. Effectifs mis à jour.",
+                   "de": "Jetzt auf Deutsch, Französisch, Spanisch, Italienisch und Portugiesisch.\nSpieler aus den Saisonseiten der Klubs (etwa Robert Sánchez) stehen jetzt im Spieltagskader. Kader aktualisiert.",
+                   "es": "Ahora en español, francés, alemán, italiano y portugués.\nLos jugadores añadidos desde las páginas de temporada de los clubes (como Robert Sánchez) ya entran en la convocatoria. Plantillas actualizadas.",
+                   "it": "Ora in italiano, francese, tedesco, spagnolo e portoghese.\nI giocatori aggiunti dalle pagine stagionali dei club (come Robert Sánchez) ora entrano nei convocati. Rose aggiornate.",
+                   "pt": "Agora em português, francês, alemão, espanhol e italiano.\nJogadores adicionados pelas páginas de temporada dos clubes (como Robert Sánchez) agora entram na lista do jogo. Elencos atualizados."}
+          # New store localizations, one per country language.
+          wanted = ["fr-FR", "fr-CA", "de-DE", "es-ES", "es-MX", "it", "pt-BR", "pt-PT"]
+          vlocs = get(f"/v1/appStoreVersions/{vid}/appStoreVersionLocalizations")["data"]
+          have = {l["attributes"]["locale"] for l in vlocs}
+          base = next((l["attributes"] for l in vlocs if l["attributes"]["locale"].startswith("en")), vlocs[0]["attributes"])
+          urls = {k: base.get(k) for k in ("supportUrl", "marketingUrl") if base.get(k)}
+          print("copying", urls)
+          for loc in wanted:
+              if loc not in have:
+                  r = call("POST", "/v1/appStoreVersionLocalizations", {"data": {"type": "appStoreVersionLocalizations", "attributes": {"locale": loc, **urls},
+                           "relationships": {"appStoreVersion": {"data": {"type": "appStoreVersions", "id": vid}}}}}, ok_fail=True)
+                  print("version localization", loc, "created" if r else "failed")
           for loc in get(f"/v1/appStoreVersions/{vid}/appStoreVersionLocalizations")["data"]:
               l = loc["attributes"]["locale"]; text = notes.get(l.split("-")[0], notes["en"])
               call("PATCH", f"/v1/appStoreVersionLocalizations/{loc['id']}", {"data": {"type": "appStoreVersionLocalizations", "id": loc["id"], "attributes": {"whatsNew": text}}}, ok_fail=True)
@@ -142,6 +159,19 @@ jobs:
           for i in infos: print("appInfo", i["id"], i["attributes"].get("appStoreState"), i["attributes"].get("state"))
           info = next((i for i in infos if i["attributes"].get("appStoreState") != "READY_FOR_SALE" and i["attributes"].get("state") != "READY_FOR_DISTRIBUTION"), None)
           if info:
+              ilocs = get(f"/v1/appInfos/{info['id']}/appInfoLocalizations")["data"]
+              have = {l["attributes"]["locale"] for l in ilocs}
+              ibase = next((l["attributes"] for l in ilocs if l["attributes"]["locale"].startswith("en")), ilocs[0]["attributes"])
+              privacy = {k: ibase.get(k) for k in ("privacyPolicyUrl", "privacyChoicesUrl") if ibase.get(k)}
+              for loc in wanted:
+                  if loc not in have:
+                      m = pick(loc)
+                      r = call("POST", "/v1/appInfoLocalizations", {"data": {"type": "appInfoLocalizations", "attributes": {"locale": loc, "name": m["name"], "subtitle": m["subtitle"], **privacy},
+                               "relationships": {"appInfo": {"data": {"type": "appInfos", "id": info["id"]}}}}}, ok_fail=True)
+                      if not r:
+                          r = call("POST", "/v1/appInfoLocalizations", {"data": {"type": "appInfoLocalizations", "attributes": {"locale": loc, "name": meta["en"]["name"], "subtitle": m["subtitle"], **privacy},
+                                   "relationships": {"appInfo": {"data": {"type": "appInfos", "id": info["id"]}}}}}, ok_fail=True)
+                      print("app info localization", loc, "created" if r else "failed")
               for loc in get(f"/v1/appInfos/{info['id']}/appInfoLocalizations")["data"]:
                   l, a = loc["attributes"]["locale"], loc["attributes"]
                   print("BEFORE", l, a.get("name"), "|", a.get("subtitle"))
