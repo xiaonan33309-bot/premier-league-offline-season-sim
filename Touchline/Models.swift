@@ -7,8 +7,39 @@ enum GameError: LocalizedError {
     case message(String)
     var errorDescription: String? { if case .message(let message) = self { return message }; return nil }
 }
+/// The English argument of a trilingual string. It keeps the literal text with a `{}` slot for
+/// each interpolation, so the French, German, Spanish, Italian and Portuguese templates in
+/// translations.json can be found by it and filled with the same values.
+struct LocalizedTemplate: ExpressibleByStringInterpolation {
+    let key: String, values: [String], text: String
+    init(_ value: String) { key = value; values = []; text = value }
+    init(stringLiteral value: String) { self.init(value) }
+    init(stringInterpolation parts: Parts) { key = parts.key; values = parts.values; text = parts.text }
+    struct Parts: StringInterpolationProtocol {
+        var key = "", text = "", values: [String] = []
+        init(literalCapacity: Int, interpolationCount: Int) {}
+        mutating func appendLiteral(_ literal: String) { key += literal; text += literal }
+        mutating func appendInterpolation<T>(_ value: T) { let s = "\(value)"; key += "{}"; text += s; values.append(s) }
+    }
+}
+enum Translations {
+    // language code -> English key -> template with {0}, {1}... for the interpolated values.
+    private static let table: [String: [String: String]] = {
+        guard let url = Bundle.main.url(forResource: "translations", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let decoded = try? JSONDecoder().decode([String: [String: String]].self, from: data) else { return [:] }
+        return decoded
+    }()
+    static func text(_ en: LocalizedTemplate, _ language: String) -> String {
+        guard var out = table[language]?[en.key] else { return en.text }
+        for (i, value) in en.values.enumerated() { out = out.replacingOccurrences(of: "{\(i)}", with: value) }
+        return out
+    }
+}
 enum Language: String, CaseIterable {
-    case system, zh = "zh-Hans", zhHant = "zh-Hant", en, ja
+    case system, zh = "zh-Hans", zhHant = "zh-Hant", en, ja, fr, de, es, it, pt
+    /// Languages shown in English data (names, news) with the interface translated.
+    var isEuropean: Bool { [.fr, .de, .es, .it, .pt].contains(resolved) }
 
     static func preference(stored:String?) -> Language {
         if stored == "zh" { return .zh } // Build 2's explicit Chinese preference.
@@ -23,6 +54,11 @@ enum Language: String, CaseIterable {
             return tags.contains(where:{["tw","hk","mo"].contains($0)}) ? .zhHant : .zh
         case "ja": return .ja
         case "en": return .en
+        case "fr": return .fr
+        case "de": return .de
+        case "es": return .es
+        case "it": return .it
+        case "pt": return .pt
         default: return nil
         }
     }
@@ -31,12 +67,13 @@ enum Language: String, CaseIterable {
         return preferred.lazy.compactMap(Self.supported).first ?? .en
     }
     var resolved: Language { self == .system ? resolve(preferred:Locale.preferredLanguages) : self }
-    func text(_ zh: String, _ en: String, _ ja: String) -> String {
+    func text(_ zh: String, _ en: LocalizedTemplate, _ ja: String) -> String {
         switch resolved {
         case .zh: return zh
         case .zhHant: return ChineseScript.traditional.convert(zh)
         case .ja: return ja
-        default: return en
+        case .fr, .de, .es, .it, .pt: return Translations.text(en, resolved.rawValue)
+        default: return en.text
         }
     }
     func formattingLocale(preferred:[String],current:Locale) -> Locale {
@@ -165,7 +202,8 @@ struct PlayerCountry: Codable, Equatable {
     var qid, zh, ja: String?
 
     func display(_ language: Language) -> String {
-        let translated = language.text(zh ?? "", name, ja ?? "")
+        if language.isEuropean, let iso2, let local = language.locale.localizedString(forRegionCode: iso2) { return local }
+        let translated = language.text(zh ?? "", LocalizedTemplate(name), ja ?? "")
         if !translated.isEmpty { return translated }
         if let iso2,let local=language.locale.localizedString(forRegionCode:iso2) {
             // A provider may pair a football nation with its sovereign state's ISO code.
@@ -273,8 +311,8 @@ struct PlayerProfile: Codable {
             default: return nil
             }
             switch direction {
-            case "high": return language.text(action+"较多","More "+action.lowercased(),action+"が多い")
-            case "low": return language.text(action+"较少","Fewer "+action.lowercased(),action+"が少ない")
+            case "high": return language.text(action+"较多","More \(action.lowercased())",action+"が多い")
+            case "low": return language.text(action+"较少","Fewer \(action.lowercased())",action+"が少ない")
             case "typical": return action
             default: return nil
             }

@@ -193,7 +193,7 @@ private struct MatchMomentStrip: View {
         var symbol="sportscourt"
     }
     private func description(for event:MatchEvent)->Caption {
-        func text(_ zh:String,_ en:String,_ ja:String)->String {league.tr(zh,en,ja)}
+        func text(_ zh:String,_ en:LocalizedTemplate,_ ja:String)->String {league.tr(zh,en,ja)}
         func player(_ id:String?)->String {
             guard let id,let p=game.teams.lazy.compactMap({$0.players.first{$0.id==id}}).first else{return ""}
             return (p.number.map{"#\($0) "} ?? "")+p.name(league.language)

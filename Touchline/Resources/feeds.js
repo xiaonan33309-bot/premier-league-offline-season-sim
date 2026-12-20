@@ -77,6 +77,17 @@ function openPlayers(club,roster,previous){
       birthDate:prior.wikidataBirthDate||p.wikidataBirthDate,positionEvidence:prior.positionEvidence||p.positionEvidence};
   });
 }
+// A club's players for a kickoff: the open squad file plus the players the club season pages
+// added (listedBy "wikipedia", kept in the league between roster refreshes). The open file
+// alone left them out of every match squad once the app had downloaded it (Sánchez, 2026-12).
+function matchSquad(club,roster,previous){
+  // Identity is checked against the whole open file: a player it registers at another club
+  // has moved there, and the club page that still lists him here lags behind.
+  const open=roster.filter(p=>p.club===club),ids=new Set(roster.map(p=>p.id)),items=new Set(roster.map(p=>p.qid).filter(Boolean));
+  const added=previous.filter(p=>p.club===club&&p.listedBy==='wikipedia'&&!ids.has(p.id)&&!(p.qid&&items.has(p.qid)));
+  const listed=new Set(added.map(p=>p.id));
+  return openPlayers(club,[...open,...added],previous).map(p=>listed.has(p.id)?{...p,listedBy:'wikipedia'}:p);
+}
 function validMatchDate(value){
   return typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&value>='2026-07-01'&&value<'2027-07-01'&&
     Number.isFinite(Date.parse(value+'T00:00:00Z'))&&new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;
@@ -976,7 +987,7 @@ function mergeLeaders(boards){
   return {through:usable[0].through,revision:Math.max(0,...usable.map(b=>b.revision||0)),
     sources:usable.map(b=>({source:b.source,through:b.through,...(b.article?{article:b.article,revision:b.revision}:{})})),rows};
 }
-g.Feeds={squadTableRows,leaderPlayer,espnLeaders,clubSeasonAssists,mergeLeaders,clubSeasonStatistics,seasonArticle,wikiSquadRows,wikiSquadPlayers,matchPlayer,wikiPages,publicPlayerStats,norm,clubID,localized,publicPlayers,publicFixtures,openPlayers,openFixture,openSchedule,publicLeaders,publicMatchReports,communityCalendar,fixture,schedule,squad,report,form,matchProfiles,selection,officialTable,kits,stats,configureTeamForm,teamForm};
+g.Feeds={squadTableRows,leaderPlayer,espnLeaders,clubSeasonAssists,mergeLeaders,clubSeasonStatistics,seasonArticle,wikiSquadRows,wikiSquadPlayers,matchPlayer,wikiPages,publicPlayerStats,norm,clubID,localized,publicPlayers,publicFixtures,openPlayers,matchSquad,openFixture,openSchedule,publicLeaders,publicMatchReports,communityCalendar,fixture,schedule,squad,report,form,matchProfiles,selection,officialTable,kits,stats,configureTeamForm,teamForm};
 })(globalThis);
 
 // The English club season articles publish individually timed, partial booking lists.

@@ -60,6 +60,7 @@ enum LeagueNewsFeed {
         case .zh: return [.dongqiudi, .google, .chinaNews]
         case .zhHant: return [.bingTaiwan, .google, .libertyTimes]
         case .ja: return [.soccerKing, .google]
+        case .fr, .de, .es, .it, .pt: return [.google, .bbcSport, .bingEngland]
         default: return [.bbcSport, .bingEngland, .google]
         }
     }
@@ -93,6 +94,11 @@ enum LeagueNewsFeed {
         case .zh: edition = ("英超", "zh-CN", "CN", "CN:zh-Hans")
         case .zhHant: edition = ("英超", "zh-TW", "TW", "TW:zh-Hant")
         case .ja: edition = ("プレミアリーグ", "ja", "JP", "JP:ja")
+        case .fr: edition = ("Premier League football", "fr", "FR", "FR:fr")
+        case .de: edition = ("Premier League Fußball", "de", "DE", "DE:de")
+        case .es: edition = ("Premier League fútbol", "es", "ES", "ES:es")
+        case .it: edition = ("Premier League calcio", "it", "IT", "IT:it")
+        case .pt: edition = ("Premier League futebol", "pt-BR", "BR", "BR:pt-419")
         default: edition = ("Premier League football", "en-GB", "GB", "GB:en")
         }
         return URL(string: "https://news.google.com/rss/search")!.appending(queryItems: [

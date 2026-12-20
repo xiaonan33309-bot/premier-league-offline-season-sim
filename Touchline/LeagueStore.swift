@@ -161,7 +161,7 @@ final class LeagueStore: ObservableObject {
         anchors=(date.timeIntervalSince1970,up)
         try db?.set("clock",[date.timeIntervalSince1970,up,Date().timeIntervalSince1970-up])
     }
-    func tr(_ zh: String,_ en: String,_ ja: String)->String{language.text(zh,en,ja)}
+    func tr(_ zh: String,_ en: LocalizedTemplate,_ ja: String)->String{language.text(zh,en,ja)}
     func choose(_ id: String){clubID=id;UserDefaults.standard.set(id,forKey:"club")}
     func language(_ v: Language){language=v;UserDefaults.standard.set(v.rawValue,forKey:"language")}
     // The saved value stays .system across changes to the phone's language.
@@ -1123,7 +1123,7 @@ final class LeagueStore: ObservableObject {
                cached.players.allSatisfy({$0.club==club && ($0.availabilityUpdatedAt ?? 0)>=kickoff-86400}) {
                 inputs.teams.append(cached.players);observations.append(cached.observed)
             }else{
-                inputs.teams.append(try vm.call("Feeds","openPlayers",[club,base,old],as:[Player].self))
+                inputs.teams.append(try vm.call("Feeds","matchSquad",[club,base,old],as:[Player].self))
             }
         }
         inputs.availabilityAsOf=observations.min()
