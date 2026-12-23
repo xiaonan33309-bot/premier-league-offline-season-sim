@@ -3,10 +3,9 @@
 python3 build.py RETARGETED.json ../../Touchline/Resources/Film/moves.bin
 
 Per frame (30 a second): path and heading of the body, hips and ankles in the body's own frame and the turn
-of every bone, then where the hands are and which foot stands, as 16-bit whole numbers. Kicks carry the moment and place of contact. The goalkeeper's two
-dives are not captured (no free recording exists); they are posed here after pictures of keepers at penalties:
-a step with the near foot, push-off from it, body stretched sideways, landing on hand and forearm, then
-shoulder and hip. Getting up afterwards is captured again, and so are celebrating and blocking.
+of every bone, then where the hands are and which foot stands, as 16-bit whole numbers. Kicks carry the moment and place of contact. The goalkeeper's
+saves and the slide on both knees after a goal come from ordinary video (capture.py, video.py); without those
+clips the poses written down below stand in for them.
 """
 import json,sys
 import numpy as np
@@ -148,18 +147,18 @@ def warp(a,src):return np.array([part(a,f) for f in src])
 def tidy(a,s=.07):
     # Some part of him is always on the grass.
     a=a.copy();a[:,1]-=g(lowest(fk(a)[0]),s);return a
-def saves():
+def saves(name,begin,push,catch):
     # A keeper in training, taken from video: step, push-off, stretch, the catch on the ground, rolling on with the ball
     # and up on one knee. He plays it at half pace for a match, so the way to the ball is quicker here.
-    a=tidy(C['save']);src=[4.]
-    while src[-1]<len(a)-2:src.append(src[-1]+1.5-.4*min(1,max(0,(src[-1]-38)/12)))
+    a=tidy(C[name]);src=[float(begin)]
+    while src[-1]<len(a)-2:src.append(src[-1]+1.5-.4*min(1,max(0,(src[-1]-catch-2)/12)))
     a=warp(a,src);a[:,0]-=a[0,0];src=np.array(src)
     if 'stance' in C:
         # Out of the ready stance.
         s=tidy(C['stance'])[0]
         for i in range(8):k=i/8;k=k*k*(3-2*k);b=mix(s,a[i],k);b[[0,2]]=a[i][[0,2]];a[i]=b
     # The high one: the same push-off, carried up into the air and down again as anything falls, arms after the ball.
-    t=np.arange(len(a))/30;u0=t[np.searchsorted(src,21)];T=.76;u=np.clip((t-u0)/T,0,1);h=a.copy();h[:,1]+=4.905*T*T*u*(1-u);h[:,0]+=.35*u
+    t=np.arange(len(a))/30;u0=t[np.searchsorted(src,push)];T=.76;u=np.clip((t-u0)/T,0,1);h=a.copy();h[:,1]+=4.905*T*T*u*(1-u);h[:,0]+=.35*u
     for i in range(len(h)):
         w=np.sin(np.pi*min(1,max(0,(t[i]-u0+.12)/(T+.05))));w=min(1,w*1.4)
         for s,z in(('Left',.1),('Right',.3)):
@@ -168,7 +167,12 @@ def saves():
 def spread():
     # From close range: he drops into a wide split, trunk up, hands out, as the ball is struck.
     a=tidy(C['leg']);a[:,0]-=a[0,0];m=len(a)-1;return warp(a,m*(1-np.exp(-np.arange(47)*1.55/m)))
-if 'save' in C:C['dive low'],C['dive high']=saves()
+if 'save' in C:C['dive low'],C['dive high']=saves('save',4,21,36)
+if 'save 2' in C:
+    # Another one, beaten at full stretch with one hand. Once he rolls over, the video hides his arms and legs: from there on he gets up as in the first.
+    a,b=tidy(C['save 2']),tidy(C['save']);i,j,n=34,52,12;b=b.copy();b[:,[0,2]]+=a[i+n//2,[0,2]]-b[j+n//2,[0,2]]
+    C['save 2']=np.concatenate([a[:i],[mix(a[i+k],b[j+k],(1-np.cos(np.pi*(k+1)/(n+1)))/2) for k in range(n)],b[j+n:]]);C['dive low 2'],C['dive high 2']=saves('save 2',3,15,29)
+if 'dive low 2' not in C:C['dive low 2'],C['dive high 2']=C['dive low'],C['dive high']
 if 'leg' in C:C['dive star']=spread()
 def knees():
     # A goal: down on both knees out of the sprint, sliding on over the grass, then up from the heels with a roar, arms
@@ -176,7 +180,7 @@ def knees():
     a=tidy(C['roar']);_,Q=fk(a);f=qr(qm(Q['Hips'][0],inv(Q0['Hips'][0])),[0,0,1.]);y=-np.arctan2(f[0],f[2]);u=np.array([0,np.sin(y/2),0,np.cos(y/2)])
     a[:,:3]=qr(np.broadcast_to(u,(len(a),4)),a[:,:3]);a[:,3:7]=qm(np.broadcast_to(u,(len(a),4)),a[:,3:7]);a[:,[0,2]]-=a[0,[0,2]];a[:,[0,2]]*=.6
     # He stays there, swaying, as long as the picture lasts.
-    n=len(a)-4;a=np.concatenate([a[:n],warp(a,n-1-12*(1-np.cos(np.arange(1,76)/75*np.pi*2)))])
+    n=len(a)-2;a=np.concatenate([a[:n],warp(a,n-1-9*(1-np.cos(np.arange(1,111)/55*np.pi*2)))])
     t=np.arange(len(a))/30;v,b=6.2,6.4;s=np.minimum(t,v/b);a[:,2]+=v*s-b*s*s/2;return a
 if 'roar' in C:C['knees']=knees()
 def slide():
@@ -286,7 +290,7 @@ if __name__=='__main__':
     loco='16_08 16_55 16_11 16_13 16_17 16_19 16_15 16_33 35_17 35_19 127_03 127_06 127_09 127_11 127_13 127_14 127_15 127_16 127_18 127_20 128_02 128_03 128_05 128_06 141_01 141_20 141_31 141_32 143_01 143_02 143_04 143_39 139_02 139_12 38_03 Rushed_FR Rushed_BR Rushed_SR WideLegs_SR Crouched_SR OnToesCrouched_FR OnToesCrouched_BR OnToesCrouched_SR OnToesCrouched_ID Neutral_SR Neutral_FW Neutral_FR Neutral_BR Neutral_SW Neutral_TR1 38_04 40_02 41_02 09_12'.split()
     # Standing and waiting: a man who stays where he is plays one of these through.
     idle=['Neutral_ID','WideLegs_ID','77_02','113_21']
-    act=['10_01','10_02','10_03','10_05','10_06','11_01','block','16_03','13_39','140_01','140_02','dive high','dive low','dive star','slide','128_11','127_23','124_06','127_21','18_05','19_05']
+    act=['10_01','10_02','10_03','10_05','10_06','11_01','block','16_03','13_39','140_01','140_02','dive high','dive low','dive star','dive high 2','dive low 2','slide','128_11','127_23','124_06','127_21','18_05','19_05']
     trim={'141_33':(0,6),'143_39':(0,5),'143_40':(0,5),'139_02':(1,6),'140_01':(.8,5.6),'140_02':(1.1,5.8),'m-cheer-05':(.2,6.3),'m-cheer-04':(.2,5),'f-cheer-02':(.4,15),'WideLegs_SR':(4,14),'Crouched_SR':(4,12),
           'Rushed_FR':(3.3,20),'Rushed_BR':(3.3,16),'Rushed_SR':(2,16),'OnToesCrouched_FR':(3.3,12),'OnToesCrouched_BR':(3.3,16),'OnToesCrouched_SR':(3.3,18),'OnToesCrouched_ID':(0,3),'Neutral_SR':(3.3,12),'Neutral_FW':(4,22),'Neutral_FR':(4,24),'Neutral_BR':(4,18),'Neutral_SW':(4,16),'Neutral_TR1':(4,44),'Neutral_ID':(1,13),'WideLegs_ID':(1,10),'124_06':(1.6,5.3),'18_05':(.4,3.6),'19_05':(.4,3.6)}
     # Moves over the ground: the body has no clear front there, so the way he travels is his heading.
@@ -373,5 +377,5 @@ if __name__=='__main__':
     print('getup',best);apex={n:int(starts[n][0]+C[n][:,1].argmax()) for n in('16_03','13_39','127_21')};apex['124_06']=int(starts['124_06'][0]+C['124_06'][48:159,1].argmax())
     M=np.concatenate(rows);print(M.shape,np.abs(M).max(0)[:12].round(2))
     scale=np.array([1000]*2+[2000]+[4000]*9+[32767]*(len(B)*3)+[4000]*6+[1]*2);Z=np.clip(np.round(M*scale),-32767,32767).astype('<i2')
-    head=json.dumps({'bones':B,'fps':30,'width':M.shape[1],'clips':index,'kicks':kicks,'getup':best[2:],'apex':apex,'pair':pair,'moves':{n:list(starts[n]) for n in('dive low','slide','128_11','127_23','18_05','19_05','block',*cheers)},'run':{'speeds':speeds,'walks':len(stroll),'rates':rates,'men':len(men),'from':starts[f'run 0 {speeds[0]}'][0],'length':run.N},'dives':[starts['dive low'][0],starts['dive high'][0],starts['dive star'][0]]}).encode();head+=b' '*((4-len(head)%4)%4)
+    head=json.dumps({'bones':B,'fps':30,'width':M.shape[1],'clips':index,'kicks':kicks,'getup':best[2:],'apex':apex,'pair':pair,'moves':{n:list(starts[n]) for n in('dive low','dive low 2','slide','128_11','127_23','18_05','19_05','block',*cheers)},'run':{'speeds':speeds,'walks':len(stroll),'rates':rates,'men':len(men),'from':starts[f'run 0 {speeds[0]}'][0],'length':run.N},'dives':[starts['dive low'][0],starts['dive high'][0],starts['dive star'][0],starts['dive low 2'][0],starts['dive high 2'][0]]}).encode();head+=b' '*((4-len(head)%4)%4)
     open(sys.argv[2],'wb').write(np.uint32(len(head)).tobytes()+head+Z.tobytes());print(len(Z.tobytes())/1e6,'MB')
