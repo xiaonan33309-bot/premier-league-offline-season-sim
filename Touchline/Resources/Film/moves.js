@@ -4,8 +4,8 @@
 import {Quaternion as Q} from 'three';
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=k=>{k=clamp(k,0,1);return k*k*(3-2*k)},wrap=a=>((a+Math.PI*5)%(Math.PI*2))-Math.PI;
-// What is compared: where he is after these frames, which way he faces, feet and their speed, height of the hips.
-const AHEAD=[5,10,18,27],SIZE=8+4+12+1,WEIGHT=[...AHEAD.flatMap((_,i)=>[[1.5,1.25,1,.75][i],[1.5,1.25,1,.75][i]]),.5,.5,.6,.6,...Array(6).fill(.7),...Array(6).fill(.09),1.1];
+// What is compared: where he is after these frames, which way he faces, feet and their speed, hands, height of the hips.
+const AHEAD=[5,10,18,27],SIZE=8+4+12+6+1,WEIGHT=[...AHEAD.flatMap((_,i)=>[[1.5,1.25,1,.75][i],[1.5,1.25,1,.75][i]]),.5,.5,.6,.6,...Array(6).fill(.7),...Array(6).fill(.09),...Array(6).fill(.75),1.1];
 
 export class Moves{
   constructor(buffer){
@@ -25,6 +25,9 @@ export class Moves{
   // Where the body gets to from frame f, in its own frame of reference.
   gone(f,n,c){const a=this.root(f,c),b=this.root(f+n,c),x=b[0]-a[0],z=b[1]-a[1],s=Math.sin(a[2]),k=Math.cos(a[2]);return [x*k-z*s,x*s+z*k,b[2]-a[2]]}
   foot(f,side){const o=f*this.width+6+side*3;return [this.data[o]/4000,this.data[o+1]/4000,this.data[o+2]/4000]}
+  // Hands in the body's frame, and which foot (0 left, 1 right) stands on the ground.
+  hands(f,mirror){const o=Math.floor(f)*this.width+12+this.bones.length*3,m=mirror?-1:1;return (mirror?[1,0]:[0,1]).flatMap(s=>[this.data[o+s*3]/4000*m,this.data[o+s*3+1]/4000,this.data[o+s*3+2]/4000])}
+  stands(f,side,mirror){return this.data[Math.floor(f)*this.width+18+this.bones.length*3+(mirror?1-side:side)]===1}
   index(){
     const list=[];// The end of a clip is no place to begin, unless he is sprinting there.
     for(const c of this.list)if(c.kind===1)for(let i=0;i<c.length-(c.length<48?8:24);i++)list.push(c.from+i);
@@ -35,7 +38,7 @@ export class Moves{
   describe(f,mirror,c){
     const v=[],m=mirror?-1:1;for(const n of AHEAD){const g=this.gone(f,n,c);v.push(g[0]*m,g[1])}
     for(const n of [10,27]){const g=this.gone(f,n,c);v.push(Math.sin(g[2])*m,Math.cos(g[2]))}
-    v.push(...this.feet(f,mirror,c),this.data[f*this.width+4]/4000);for(let i=0;i<SIZE;i++)v[i]*=WEIGHT[i];return v;
+    v.push(...this.feet(f,mirror,c),...this.hands(f,mirror),this.data[f*this.width+4]/4000);for(let i=0;i<SIZE;i++)v[i]*=WEIGHT[i];return v;
   }
   feet(f,mirror,c){
     const m=mirror?-1:1,z=c.from+c.length-1,a=Math.min(Math.floor(f),z),b=Math.min(a+2,z),d=Math.max(1,b-a)/this.fps,out=[],speed=[];
@@ -64,9 +67,9 @@ export class Moves{
       if(now){now.frame+=step*now.rate;left-=step*now.rate}
       const style=p.style??'',{pick,F}=this.pools[style],forced=!now||now.act||left<1.2||now.style!==style;
       // Look for something better every tenth of a second.
-      if(forced||since>=.3&&i%2===0){
+      if(forced||since>=.4&&i%2===0){
         let o=0;for(const m of AHEAD){const g=local(m);want[o++]=g[0];want[o++]=g[1]}for(const m of [10,27]){const g=local(m);want[o++]=Math.sin(g[2]);want[o++]=Math.cos(g[2])}
-        const feet=now?this.feet(Math.min(now.frame,c.from+c.length-1),now.mirror,c):[.1,.09,0,-.1,.09,0,0,0,0,0,0,0];for(const v of feet)want[o++]=v;want[o]=(p.low||.89);for(let j=0;j<SIZE;j++)want[j]*=WEIGHT[j];
+        const feet=now?this.feet(Math.min(now.frame,c.from+c.length-1),now.mirror,c):[.1,.09,0,-.1,.09,0,0,0,0,0,0,0];for(const v of feet)want[o++]=v;for(const v of now?this.hands(Math.min(now.frame,c.from+c.length-1),now.mirror):[.3,.95,.1,-.3,.95,.1])want[o++]=v;want[o]=(p.low||.89);for(let j=0;j<SIZE;j++)want[j]*=WEIGHT[j];
         const slack=8;let best=Infinity,at=-1;
         for(let j=0,e=0;j<pick.length*2;j++,e+=SIZE){let d=0;for(let m=0;m<SIZE-1;m++){const v=F[e+m]-want[m];d+=v*v;if(d>best)break}if(d<best){const v=F[e+SIZE-1]-want[SIZE-1];d+=v*v*slack*4;if(d<best){best=d;at=j}}}
         let stay=Infinity;if(!forced){const v=this.describe(Math.floor(now.frame),now.mirror,c);stay=0;for(let m=0;m<SIZE;m++){const d=v[m]-want[m];if(m<8||m>=8&&m<12)stay+=d*d;else if(m===SIZE-1)stay+=d*d*slack*4}}
@@ -78,15 +81,22 @@ export class Moves{
       now.frame=Math.min(now.frame,c.from+c.length-1);track.push({seg:now.seg,frame:now.frame,mirror:now.mirror});since+=D;
     }
     // Where each stretch begins, for the blends between them.
-    track.forEach((t,i)=>{t.start=i&&track[i-1].seg===t.seg?track[i-1].start:i});track.step=step;return track;
+    track.forEach((t,i)=>{t.start=i&&track[i-1].seg===t.seg?track[i-1].start:i});track.step=step;
+    // Blends: how far the body was, as it was seen, from where the new stretch has it. That fades away on top of
+    // the new movement, so no joint ever jumps or changes its way round.
+    track.forEach((n,i)=>{
+      if(!i||n.start!==i)return;const was=this.at(track,i-.01,{}),y=this.sample(n.frame,n.mirror,{});
+      n.off=was.q.map((q,j)=>q.clone().multiply(y.q[j].invert()));n.shift=was.hips.map((v,j)=>v-y.hips[j]);
+    });
+    return track;
   }
   // The body at time index u of a track, blended out of the stretch before.
   at(track,u,out,length=6){
     u=clamp(u,0,track.length-1);const i=Math.floor(u),t=track[i],n=track[i+1],f=n&&n.seg===t.seg?t.frame+(n.frame-t.frame)*(u-i):t.frame+(u-i)*track.step*.9;this.sample(this.within(f,t),t.mirror,out);
     const age=u-t.start,L=t.act?.blend??length;
-    if(t.start>0&&age<L){const b=track[t.start-1],k=1-ease((age+.5)/(L+.5));this.sample(this.within(b.frame+(age+1)*track.step*.9,b),b.mirror,ghost);for(let j=0;j<3;j++)out.hips[j]+=(ghost.hips[j]-out.hips[j])*k;out.q.forEach((q,j)=>q.slerp(ghost.q[j],k))}
+    if(t.start>0&&age<L){const k=1-ease(age/L),n=track[t.start];for(let j=0;j<3;j++)out.hips[j]+=n.shift[j]*k;out.q.forEach((q,j)=>q.premultiply(spare.identity().slerp(n.off[j],k)))}
     return out;
   }
   within(f,t){const c=this.list[this.clipOf[Math.floor(t.frame)]];return clamp(f,c.from,c.from+c.length-1.001)}
 }
-const spare=new Q(),ghost={};
+const spare=new Q();
