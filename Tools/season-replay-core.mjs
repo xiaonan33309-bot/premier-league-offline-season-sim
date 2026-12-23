@@ -16,13 +16,19 @@ const fixtures=league.fixtures.map(f=>real.has(f.id)?{...f,status:'final',score:
 const clubs=new Map(league.clubs.map(c=>[c.id,c]));
 const base=new Map(league.players.map(p=>[p.id,p]));
 // Real league minutes before each round (starter kept on 90, starter taken off 65, came on 25).
-const minutesBefore=new Map();{const run=new Map();
+// decay < 1 weights a round played k rounds ago by decay^k (recent minutes; 1 = season totals).
+const minutesBefore=new Map();
+export function setMinutesDecay(decay=1){
+  minutesBefore.clear();const run=new Map();
   for(const r of [...new Set(D.matches.map(m=>m.round))].sort((a,b)=>a-b)){
     minutesBefore.set(r,new Map(run));
+    for(const [id,v] of run)run.set(id,v*decay);
     for(const m of D.matches.filter(x=>x.round===r))for(const s of m.lineups){
       for(const id of s.start)if(id)run.set(id,(run.get(id)||0)+(s.off.includes(id)?65:90));
       for(const id of s.on)if(id)run.set(id,(run.get(id)||0)+25);
-    }}}
+    }}
+}
+setMinutesDecay(1);
 const formations=['4-3-3','4-4-2','3-5-2','4-2-3-1','3-4-3','5-3-2','4-1-4-1','4-3-1-2','4-4-1-1','4-5-1','4-2-4','3-4-1-2','3-4-2-1','5-4-1','5-2-3'];
 const counts=s=>s.split('-').map(Number).reduce((a,v,i,arr)=>{const k=arr.length===3?['DF','MF','FW'][i]:i===0?'DF':i===arr.length-1?'FW':'MF';a[k]+=v;return a},{DF:0,MF:0,FW:0});
 // The board of a real eleven, read from its players' roles and rating groups (player-ratings.json):
@@ -43,7 +49,6 @@ function draftFor(side,minutes){
   const cbs=out.filter(centreBack),fbs=out.filter(p=>p.role==='DF'&&wide(p));
   const strikers=out.filter(p=>p.role==='FW'&&['ST','FW'].includes(group(p)));
   const attackers=out.filter(p=>p.role==='FW'&&!strikers.includes(p));
-  const mids=out.filter(p=>p.role==='MF');
   let shape,lines;
   if(cbs.length===3||cbs.length>=5){
     // Back three: wide defenders become wing-backs on the ends of the midfield.
@@ -83,7 +88,11 @@ function squad(side,other,minutes){
   return list.slice(0,60).map((p,i)=>({...p,club:side.club,number:i+1,statsCovered:true,availability:'available',
     stats:{...p.stats,minutes:minutes.get(p.id)||0},...(PR[p.id]?{ratings:PR[p.id]}:{})}));
 }
-export const matches=D.matches;
+// Only fixtures of the bundled league: the results file still holds the Serie A season it came with.
+export const matches=D.matches.filter(m=>league.fixtures.some(f=>f.id===m.id));
+export function requireMatches(){
+  if(!matches.length)throw Error('Tools/season-replay-2026.json has no fixtures of the bundled league: it needs this season\'s scores and line-ups (ids as in season.json) before the season can be replayed.');
+}
 export const res=([h,a])=>h>a?0:h===a?1:2;
 const forecastCache=new Map();
 // Walk-forward forecasts for a rating model's parameters (cached: training keeps them fixed).

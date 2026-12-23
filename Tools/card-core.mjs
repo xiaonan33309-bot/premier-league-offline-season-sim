@@ -4,11 +4,12 @@ import fs from 'node:fs';
 import '../Touchline/Resources/ratings.js';
 import '../Touchline/Resources/engine.js';
 import {replay,addByClub,clubCorrelations,addEdge,edgeSlopes,realEdge} from './replay-core.mjs';
-import {matches as seasonMatches,matchInput as seasonInput,res as seasonRes,poisson1X2} from './season-replay-core.mjs';
+import {matches as seasonMatches,matchInput as seasonInput,requireMatches,res as seasonRes,poisson1X2} from './season-replay-core.mjs';
 // This season's played fixtures replayed with their real elevens (Tools/season-replay-core.mjs):
 // with CARD_SEASON=S, slot n < number of matches also replays match n, S times.
 // Rounds up to CARD_SEASON_SPLIT train; later rounds are held out for validation and acceptance.
 const seasonRuns=+(process.env.CARD_SEASON||0),seasonSplit=+(process.env.CARD_SEASON_SPLIT||10);
+if(seasonRuns)requireMatches();
 const seasonCache=new Map();
 export const seasonTarget={ll:+(process.env.CARD_SEASON_TARGET||.8),tol:+(process.env.CARD_SEASON_TOL||.02)};
 // Real matches replayed with their own players and styles (Tools/replay-core.mjs): every

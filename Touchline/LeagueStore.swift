@@ -88,34 +88,42 @@ final class LeagueStore: ObservableObject {
     /// Nil when no sync is on screen (none running, finished or cancelled).
     @Published private(set) var openSync:OpenSyncProgress?
     private var openSyncTask:Task<Void,Never>?
-    /// Every open runs the full sync (scores and player data); a return within reopenInterval does not repeat it.
-    private var launchSyncDone=false
+    /// The day (local calendar) the sync shown on open last finished or was cancelled.
+    /// Opening the app syncs at most once a day (TestFlight feedback 2026-12-17: it synced
+    /// again right after a sync); pull to refresh and Settings still update at any time.
+    private var lastOpenSync: Date?
     @Published private(set) var lastAutoUpdate: Date?
     private var autoUpdateStarted: Double = -.infinity
     private var lastFullUpdate: Date?
-    /// Sync policy, not a user setting: every open refreshes scores, kickoff times, squads
-    /// and player data (user rule 2026-12-13; the cover has a cancel button). Background
-    /// refreshes in between still follow quickUpdateInterval and the daily full pass.
+    /// Sync policy, not a user setting: the first open of each day refreshes scores, kickoff
+    /// times, squads and player data (user rules 2026-12-13 and 2026-12-17; the cover has a
+    /// cancel button). Background refreshes in between follow quickUpdateInterval.
     static let quickUpdateInterval: Double = 600
-    static let reopenInterval: Double = 60
+    /// Fewest players an open squad file may list for a club before its current squad is kept.
+    static let minimumOpenSquad = 18
     static let fullUpdateInterval: Double = 86_400
     @Published var syncing=false
     @Published private(set) var localPlayerID: String?
     @Published var opening=false
     @Published private(set) var draftRevision=0
     private var boardCache:[String:[BoardSlot]]=[:]
-    @Published var notice=""
+    @Published var notice="" {didSet{if notice.isEmpty {noticeFixture=nil}}}
+    /// The fixture whose start or resume raised the notice, so its button can retry it or
+    /// open that fixture's lineup.
+    @Published var noticeFixture:String?
     @Published var sourceState="seed"
     @Published var lastSync: Date?
     @Published private(set) var lastUpdateChannel: DataUpdateChannel?
     @Published var hasProvider=Credential.read() != nil
     @Published var reportVersion=0 {
-        didSet {leaderCache.removeAll();lastReport=nil;lastHistory=nil}
+        didSet {leaderCache.removeAll();lastReport=nil;lastHistory=nil;ratedReport=nil;ratedHistory=nil}
     }
     private var leaderCache:[String:[ScoringLeader]]=[:]
     private var bundledLeaders:[String:PublicLeaderboard]=[:]
     private var lastReport:(sim:Bool,id:String,rows:[ReportPlayer])?
     private var lastHistory:(sim:Bool,id:String,rows:[String:ReportPlayer])?
+    private var ratedReport:(id:String,ratings:[String:Double])?
+    private var ratedHistory:(id:String,ratings:[String:Double])?
     private var db: Database?
     private let databaseURL: URL?
     private var vm: Runtime?
@@ -161,7 +169,7 @@ final class LeagueStore: ObservableObject {
         anchors=(date.timeIntervalSince1970,up)
         try db?.set("clock",[date.timeIntervalSince1970,up,Date().timeIntervalSince1970-up])
     }
-    func tr(_ zh: String,_ en: LocalizedTemplate,_ ja: String)->String{language.text(zh,en,ja)}
+    func tr(_ zh: String,_ en: String,_ ja: String)->String{language.text(zh,en,ja)}
     func choose(_ id: String){clubID=id;UserDefaults.standard.set(id,forKey:"club")}
     func language(_ v: Language){language=v;UserDefaults.standard.set(v.rawValue,forKey:"language")}
     // The saved value stays .system across changes to the phone's language.
@@ -185,7 +193,7 @@ final class LeagueStore: ObservableObject {
     func boot(systemWake: Bool=false) {
         guard book==nil else{return}
         do {
-            let disk=try Database(url:databaseURL);db=disk;vm=try Runtime(policy:(try? disk.get(Self.policyKey,as:String.self)).flatMap{$0});loadPlayerRatings(disk);loadAvailability(disk)
+            let disk=try Database(url:databaseURL);db=disk;vm=try Runtime(policy:(try? disk.get(Self.policyKey,as:String.self)).flatMap{$0});loadPlayerRatings(disk);loadAvailability(disk);loadMatchRatings(disk)
             var current:Season
             let decoder=JSONDecoder()
             let bundled=try decoder.decode(Season.self,from:Data(Runtime.resource("season","json").utf8))
@@ -249,11 +257,16 @@ final class LeagueStore: ObservableObject {
             book=current
             lastAutoUpdate=try disk.get("auto-update")
             lastFullUpdate=try? disk.get("full-update")
+            lastOpenSync=try? disk.get("open-sync")
             recomputeOutlook()
             // A foreground cold launch cannot distinguish a force-quit from an OS termination.
             // A wake explicitly delivered by iOS can continue a background match on this boot.
             if !systemWake || anchors==nil {
-                for match in matches where match.pausedAt==nil {try interrupt(match,at:match.savedAt)}
+                // A match left running in the background keeps going: it catches up to now.
+                for match in matches where match.pausedAt==nil {
+                    if Self.isAutoManaged(try disk.state(match.id)) {continue}
+                    try interrupt(match,at:match.savedAt)
+                }
             }
         } catch {book=nil;notice=error.localizedDescription}
     }
@@ -264,6 +277,7 @@ final class LeagueStore: ObservableObject {
         boot()
         refreshLocalIdentity()
         monitorNetwork()
+        Task{await sendSharedSimulations()}
     }
     func refreshLocalIdentity() {
         guard localPlayerID == nil, let db, UIApplication.shared.isProtectedDataAvailable else { return }
@@ -457,7 +471,7 @@ final class LeagueStore: ObservableObject {
     }
     func refresh(channel:DataUpdateChannel) async {
         guard let vm,let db,let initial=book else{return}
-        if channel == .cached {await startOtherGames();return}
+        if channel == .cached {return}
         guard !syncing else{return}
         syncing=true;defer{syncing=false}
         let clubList=initial.clubs
@@ -537,7 +551,11 @@ final class LeagueStore: ObservableObject {
                 var fresh:[Player]=[]
                 for club in clubList {
                     let team:[Player]=try vm.call("Feeds","openPlayers",[club.id,raw,old])
-                    let previous=Dictionary(current.filter{$0.club==club.id}.map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
+                    let previousTeam=current.filter{$0.club==club.id}
+                    // A club the new file lists with too few players (a partial source) keeps its
+                    // current squad, so its fixtures can still field eleven.
+                    if team.count<Self.minimumOpenSquad && previousTeam.count>team.count {fresh+=previousTeam;continue}
+                    let previous=Dictionary(previousTeam.map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
                     fresh+=team.map{new in
                         guard var known=previous[new.id] else{return new}
                         known.source=new.source;known.revision=new.revision;known.number=new.number
@@ -626,7 +644,6 @@ final class LeagueStore: ObservableObject {
         }
         do {if publicOK || licensedOK {try recordUpdate(channel)};try db.set("source-status",sourceState);try persist()}catch{notice=error.localizedDescription}
         catchUp()
-        await startOtherGames()
     }
     static func revisions(_ tree: [Payload])->[Int:String] {
         var out:[Int:String]=[:]
@@ -686,29 +703,41 @@ final class LeagueStore: ObservableObject {
         guard !Task.isCancelled else{return}
         await refresh(channel:.calendar)
     }
-    /// Opening the app syncs first, on screen, with progress and a cancel button: scores
-    /// and the full player data (squads, availability, bookings, minutes) every time.
+    /// The first open of the day syncs first, on screen, with progress and a cancel button:
+    /// scores and the full player data (squads, availability, bookings, minutes). Later
+    /// opens that day, coming back to the app and regaining a connection do not repeat it.
     /// Simulations never wait for it: they run on saved data.
     func startOpenSync() {
         guard openSyncTask == nil,automaticUpdates,book != nil,foreground,online==true,!syncing,!autoUpdating,
-              !launchSyncDone || now-autoUpdateStarted>Self.reopenInterval else{return}
-        let force=true
-        launchSyncDone=true
+              Self.openSyncDue(last:lastOpenSync,at:Date()) else{return}
         openSync=OpenSyncProgress(fraction:0,step:"model")
         openSyncTask=Task{[weak self] in
-            await self?.refreshOnOpen(force:force)
+            await self?.refreshOnOpen(force:true)
             guard let self else{return}
             if !Task.isCancelled {
+                // A sync cut short by a lost connection is tried again on the next open.
+                if self.online==true {self.markOpenSync()}
                 self.openSync=OpenSyncProgress(fraction:1,step:"done")
                 try? await Task.sleep(for:.milliseconds(350))
             }
             self.openSync=nil;self.openSyncTask=nil
         }
     }
-    /// Stop the sync shown on open; the app carries on with the data it has.
+    /// Whether an open at `date` still needs the day's sync.
+    static func openSyncDue(last:Date?,at date:Date,calendar:Calendar = .current)->Bool {
+        guard let last else{return true}
+        return !calendar.isDate(last,inSameDayAs:date) || last>date
+    }
+    private func markOpenSync() {
+        lastOpenSync=Date()
+        try? db?.set("open-sync",lastOpenSync)
+    }
+    /// Stop the sync shown on open; the app carries on with the data it has, and the
+    /// cover does not come back until tomorrow.
     func cancelOpenSync() {
         openSyncTask?.cancel();openSyncTask=nil
         openSync=nil
+        markOpenSync()
     }
     private func syncStep(_ fraction:Double,_ step:String) {
         guard let current=openSync,fraction>current.fraction else{return}
@@ -717,12 +746,21 @@ final class LeagueStore: ObservableObject {
     static let policyKey="match-policy-v1"
     static let ratingsKey="player-ratings-v1"
     static let availabilityKey="availability-v1"
+    static let matchRatingsKey="match-ratings-v1"
+    /// Version of the match policy in use (bundled or downloaded), shown in Settings → Sync details.
+    var policyVersionInUse:Int {vm?.policyVersion ?? 0}
+    /// The downloadable updates that failed or were refused on the last check ("policy 17",
+    /// "ratings 20261222", "availability …", or "manifest"); nil when the last check had no failure.
+    @Published private(set) var modelUpdateIssue:String?
     /// Each open checks whether a newer trained match policy or newer player ratings
     /// have been published. Each is verified (hash, format; for the policy, known
     /// parameters in safe ranges) before it replaces the bundled or previously
     /// downloaded one; offline, the last good copy keeps working.
     func checkPolicyUpdate() async {
-        guard let vm,let db,online==true,let manifest=try? await matchSources.policyManifest() else{return}
+        guard let vm,let db,online==true else{return}
+        guard let manifest=try? await matchSources.policyManifest() else{modelUpdateIssue="manifest";return}
+        var issues:[String]=[]
+        defer{modelUpdateIssue=issues.isEmpty ? nil:issues.joined(separator:", ")}
         let verified={(entry:ModelManifest.Entry) async throws -> Data in
             let data=try await self.matchSources.download(entry.url)
             guard SHA256.hash(data:data).map({String(format:"%02x",$0)}).joined()==entry.sha256 else{throw GameError.message("policy")}
@@ -733,7 +771,7 @@ final class LeagueStore: ObservableObject {
                 let text=String(decoding:try await verified(entry),as:UTF8.self)
                 guard try vm.applyPolicy(text)==entry.version else{throw GameError.message("policy")}
                 try db.set(Self.policyKey,text)
-            } catch {}
+            } catch {issues.append("policy \(entry.version)")}
         }
         if let entry=manifest.availability,entry.version>(availability?.version ?? 0) {
             do {
@@ -744,7 +782,18 @@ final class LeagueStore: ObservableObject {
                 try db.set(Self.availabilityKey,String(decoding:data,as:UTF8.self))
                 availability=file
                 seasonSquadCache.removeAll()
-            } catch {}
+            } catch {issues.append("availability \(entry.version)")}
+        }
+        if let entry=manifest.matchRatings,entry.version>(matchRatings?.version ?? 0) {
+            do {
+                let data=try await verified(entry)
+                let file=try JSONDecoder().decode(MatchRatingsFile.self,from:data)
+                guard file.format==1,file.version==entry.version,
+                      file.fixtures.values.allSatisfy({$0.values.allSatisfy{$0.values.allSatisfy{(1...10).contains($0)}}})
+                else{throw GameError.message("match ratings")}
+                try db.set(Self.matchRatingsKey,String(decoding:data,as:UTF8.self))
+                matchRatings=file
+            } catch {issues.append("match ratings \(entry.version)")}
         }
         if let entry=manifest.players,entry.version>(playerRatings?.version ?? 0) {
             do {
@@ -756,25 +805,92 @@ final class LeagueStore: ObservableObject {
                 try db.set(Self.ratingsKey,String(decoding:data,as:UTF8.self))
                 playerRatings=file
                 applyPlayerRatings()
-            } catch {}
+            } catch {issues.append("ratings \(entry.version)")}
         }
+    }
+    /// Ratings of real matches, downloaded on every open when newer ones are published.
+    @Published private(set) var matchRatings: MatchRatingsFile?
+    private func loadMatchRatings(_ db:Database) {
+        matchRatings=(try? db.get(Self.matchRatingsKey,as:String.self)).flatMap{$0}.flatMap{try? JSONDecoder().decode(MatchRatingsFile.self,from:Data($0.utf8))}
+    }
+    /// Published ratings of a real match by club and player; empty until it has been played and rated.
+    func realRatings(_ fixture:Fixture)->[String:[String:Double]] {
+        guard fixture.status=="final" else{return [:]}
+        return matchRatings?.fixtures[fixture.id] ?? [:]
+    }
+    /// Post-match ratings of a simulated match by player, computed from its saved report
+    /// (Engine.matchRatings), so matches saved by older versions have them too.
+    func simulatedRatings(_ id:String)->[String:Double] {
+        if let hit=ratedReport,hit.id==id{return hit.ratings}
+        let rows=report(true,id),values=rate(rows)
+        let ratings=Dictionary(zip(rows,values).compactMap{row,value in value.map{(row.id,$0)}},uniquingKeysWith:{a,_ in a})
+        if !rows.isEmpty{ratedReport=(id,ratings)}
+        return ratings
+    }
+    /// One player's ratings by fixture, simulated or real.
+    func ratingHistory(_ player:Player,simulated:Bool)->[String:Double] {
+        guard simulated else{
+            let ids=[player.id,player.qid].compactMap{$0}
+            var out:[String:Double]=[:]
+            for fixture in book?.fixtures ?? [] {
+                let sides=realRatings(fixture)
+                out[fixture.id]=sides.values.lazy.compactMap{side in ids.lazy.compactMap{side[$0]}.first}.first
+            }
+            return out
+        }
+        if let hit=ratedHistory,hit.id==player.id{return hit.ratings}
+        let entries=Array(appearances(true,player.id)),values=rate(entries.map(\.value))
+        let ratings=Dictionary(uniqueKeysWithValues:zip(entries,values).compactMap{entry,value in value.map{(entry.key,$0)}})
+        ratedHistory=(player.id,ratings)
+        return ratings
+    }
+    private func rate(_ rows:[ReportPlayer])->[Double?] {
+        guard !rows.isEmpty,let vm,let input=try? rows.object(),
+              let values=try? vm.call("Engine","matchRatings",[input],as:[Double?].self),values.count==rows.count else{return []}
+        return values
     }
     /// Real injuries and suspensions, downloaded on every open when a newer list is published.
     private(set) var availability: AvailabilityFile?
     private func loadAvailability(_ db:Database) {
         availability=(try? db.get(Self.availabilityKey,as:String.self)).flatMap{$0}.flatMap{try? JSONDecoder().decode(AvailabilityFile.self,from:Data($0.utf8))}
     }
+    /// One parser for every player's lookup (realAbsence runs for each player of each squad).
+    private static let isoDate=ISO8601DateFormatter()
     /// A published list says who is out now: it covers fixtures from a day before it was made
-    /// until the player's expected return, or ten days ahead when no return date is given.
+    /// until the player's expected return, or without one until `openAbsenceEnd`.
     func realAbsence(_ p:Player,kickoff:Double?)->(String,Double?)? {
         guard let file=availability,let e=file.players[p.id] ?? p.qid.flatMap({file.players[$0]}),
               e.status=="out" || e.status=="suspended",
-              let made=ISO8601DateFormatter().date(from:file.generatedAt)?.timeIntervalSince1970 else{return nil}
-        let until=e.until.flatMap{ISO8601DateFormatter().date(from:$0+"T00:00:00Z")?.timeIntervalSince1970}
+              let made=Self.isoDate.date(from:file.generatedAt)?.timeIntervalSince1970 else{return nil}
+        let until=e.until.flatMap{Self.isoDate.date(from:$0+"T00:00:00Z")?.timeIntervalSince1970}
         if let kickoff {
-            guard kickoff>=made-86400,kickoff<(until ?? made+10*86400) else{return nil}
+            guard kickoff>=made-86400,kickoff<(until ?? Self.openAbsenceEnd(made:made,club:p.club,fixtures:book?.fixtures ?? [])) else{return nil}
         }
         return (e.status=="suspended" ? "suspended":"injured",until)
+    }
+    /// How far an absence without a return date reaches: ten days after the list was made,
+    /// and always the club's next match, which can be further away over the winter or an
+    /// international break (a ban, above all, is served in that match). Never over 21 days.
+    static func openAbsenceEnd(made:Double,club:String,fixtures:[Fixture])->Double {
+        let next=fixtures.filter{($0.home==club || $0.away==club) && $0.status != "final"}
+            .compactMap(\.kickoff).filter{$0>made && $0<=made+21*86400}.min()
+        return max(made+10*86400,(next ?? 0)+1)
+    }
+    /// The club's players as they stand for its next match (real injuries and bans).
+    func currentSquad(_ club:String)->[Player] {
+        seasonSquad(club,before:upcomingFixtures(for:club,at:now).first?.id)
+    }
+    /// Whether a player from `currentSquad` can play: the reason he is out, a doubt from the
+    /// published list, or available. Unverified without a list from the last ten days.
+    func squadStatus(_ p:Player)->(text:String,out:Bool) {
+        if p.seasonAbsence != nil {return (seasonAbsenceText(p,l:self),true)}
+        guard p.availability=="unknown" else{return (health(p.availability),["out","suspended"].contains(p.availability))}
+        guard let file=availability,let made=Self.isoDate.date(from:file.generatedAt)?.timeIntervalSince1970,
+              now<made+10*86400 else{return (health("unknown"),false)}
+        let entry=file.players[p.id] ?? p.qid.flatMap{file.players[$0]}
+        let until=entry?.until.flatMap{Self.isoDate.date(from:$0+"T00:00:00Z")?.timeIntervalSince1970}
+        if entry?.status=="doubtful",now<(until ?? .infinity) {return (health("doubtful"),false)}
+        return (health("available"),false)
     }
     /// Bundled ratings, replaced by a newer downloaded copy.
     private(set) var playerRatings: PlayerRatingsFile?
@@ -905,6 +1021,8 @@ final class LeagueStore: ObservableObject {
         let used=abandonedIDs.contains(f.id) || saved.contains{$0.id==f.id} || returnableMatches.contains{$0.id==f.id}
         return (try? vm?.call("Device","eligible",[try f.object(),now,used],as:String.self)) ?? "closed"
     }
+    /// The simulation was stopped with too few players: used up, but without a result.
+    func wasAbandoned(_ id:String)->Bool {abandonedIDs.contains(id)}
     private var seasonSquadCache:[String:[Player]]=[:]
     private struct SeasonEffect: Decodable {
         let seasonAbsence: String?
@@ -977,14 +1095,6 @@ final class LeagueStore: ObservableObject {
             let players=roles.map{["id":$0.key,"role":$0.value]}
             return try vm.call("Engine","reshape",[old,new,try ids.object(),players,(layout as Any?) ?? NSNull()])
         }catch{notice=error.localizedDescription;return ids}
-    }
-    private func startOtherGames() async {
-        guard !clubID.isEmpty else{return}
-        for f in book?.fixtures ?? [] where f.status=="scheduled" && f.home != clubID && f.away != clubID {
-            let t=now
-            guard !opening,let kickoff=f.kickoff,kickoff>t,kickoff-t<=86400,gate(f)=="open" else{continue}
-            await start(f.id,interactive:false)
-        }
     }
     private func recent(_ src:FootballSource,_ club:String,before time:Double,base:[Player]) async throws -> [PastTeamReport] {
         guard let vm,let db else{throw GameError.message("coverage")}
@@ -1131,7 +1241,8 @@ final class LeagueStore: ObservableObject {
         else if !observations.isEmpty{inputs.mode="mixed"}
         return inputs
     }
-    func start(_ id:String,interactive:Bool=true,channel:DataUpdateChannel = .cached) async {
+    /// quick: play the whole match at once and record the result, without opening the match.
+    func start(_ id:String,interactive:Bool=true,quick:Bool=false,channel:DataUpdateChannel = .cached) async {
         guard let vm,let db,let initial=fixture(id),let hc=club(initial.home),let ac=club(initial.away),book?.season=="2026/27" else{return}
         if interactive && opening{return}
         guard startingIDs.insert(id).inserted else{return}
@@ -1178,18 +1289,19 @@ final class LeagueStore: ObservableObject {
             material.teams=[f.home,f.away].enumerated().map{i,club in seasonSquad(club,before:f.id,from:given[i])}
             var drafts=material.selections
             if controller>=0,let chosen:Draft=try db.get("draft-"+manager){drafts[controller]=chosen}
-            // A player suspended by real bookings is replaced by the best available one,
-            // in the manager's saved lineup and in a real lineup used for the other side.
-            for i in drafts.indices {
-                let squad=material.teams[i],out=Set(squad.filter{$0.seasonAbsence != nil}.map(\.id))
-                guard !out.isEmpty else{continue}
-                if drafts[i].ids.contains(where:{$0.map(out.contains) ?? false}) {
-                    let kept=drafts[i].ids.map{$0.flatMap{out.contains($0) ? nil:$0}}
-                    drafts[i].ids=(try? vm.call("Device","draft",[try squad.object(),drafts[i].shape,try kept.object(),(drafts[i].layout as Any?) ?? NSNull(),(f.kickoff as Any?) ?? NSNull()],as:[String?].self)) ?? kept
+            // A saved lineup can go stale when the data changes after it was picked: a player
+            // injured, suspended, gone from the squad or given another player's number.
+            // The manager is told who and why and changes the lineup themselves (user ask
+            // 2026-12-17); the real lineup used for the other side gets the best available
+            // player in each such slot.
+            if controller>=0 {
+                let issues=Self.lineupIssues(drafts[controller],squad:material.teams[controller],known:book?.players ?? [])
+                if !issues.isEmpty {throw GameError.message(Self.lineupNotice(issues))}
+            }
+            for i in drafts.indices where i != controller && !drafts[i].ids.isEmpty {
+                drafts[i]=Self.repairedDraft(drafts[i],squad:material.teams[i]) { ids in
+                    try? vm.call("Device","draft",[try material.teams[i].object(),drafts[i].shape,try ids.object(),(drafts[i].layout as Any?) ?? NSNull(),(f.kickoff as Any?) ?? NSNull()],as:[String?].self)
                 }
-                // A substitute promoted into the XI leaves the explicit bench too.
-                let starting=Set(drafts[i].ids.compactMap{$0})
-                drafts[i].bench=drafts[i].bench?.filter{!out.contains($0) && !starting.contains($0)}
             }
             let start=now
             let form:[[String:Double]]=try vm.call("Feeds","teamForm",[try checked.object(),try (book?.fixtures ?? []).object(),try (book?.clubs ?? []).object(),start,book?.season ?? ""])
@@ -1207,12 +1319,217 @@ final class LeagueStore: ObservableObject {
             resident.insert(id);matches=try db.drafts()
             if updated {try recordUpdate(channel)}
             try persist()
-            if interactive{viewGame(id)}
-        }catch{if interactive{notice=error.localizedDescription}}
+            if quick {try finishNow(id)}
+            else if interactive{viewGame(id)}
+        }catch{if interactive{noticeFixture=id;notice=error.localizedDescription}}
+    }
+    /// Players in the manager's saved lineup for `fixture` who cannot play it, with why.
+    func lineupIssues(_ club:String,before fixture:String?)->[LineupIssue] {
+        let draft=draft(club)
+        guard !draft.ids.isEmpty else{return []}
+        return Self.lineupIssues(draft,squad:seasonSquad(club,before:fixture),known:book?.players ?? [])
+    }
+    /// Starters, then bench players, who cannot be named: injured, suspended (real bookings
+    /// or this season's sent-offs), no longer in the squad, or wearing a starter's number.
+    static func lineupIssues(_ draft:Draft,squad:[Player],known:[Player])->[LineupIssue] {
+        let byID=Dictionary(squad.map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
+        let names=Dictionary(known.map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
+        var issues:[LineupIssue]=[],numbers=Set<Int>(),seen=Set<String>()
+        func check(_ id:String,starter:Bool) {
+            guard seen.insert(id).inserted else{return}
+            guard let p=byID[id] else{
+                issues.append(LineupIssue(id:id,player:names[id],reason:.left,starter:starter));return
+            }
+            let reason:LineupIssue.Reason?
+            if p.availability=="out" || p.seasonAbsence=="injured" {reason = .injured}
+            else if p.availability=="suspended" || p.seasonAbsence != nil {reason = .suspended}
+            else if p.en.isEmpty || !(p.number.map{(1...99).contains($0)} ?? false) {reason = .unregistered}
+            else if !numbers.insert(p.number!).inserted {reason = .number}
+            else {reason=nil}
+            if let reason {issues.append(LineupIssue(id:id,player:p,reason:reason,starter:starter))}
+        }
+        for id in draft.ids.compactMap({$0}) {check(id,starter:true)}
+        for id in draft.bench ?? [] {check(id,starter:false)}
+        return issues
+    }
+    /// The notice key for a kickoff stopped by `issues`: "lineup-players" and one line per player.
+    static func lineupNotice(_ issues:[LineupIssue])->String {
+        (["lineup-players"]+issues.map{"\($0.starter ? 1:0)\t\($0.reason.rawValue)\t\($0.id)"}).joined(separator:"\n")
+    }
+    /// A saved lineup brought up to date with the squad: unavailable starters replaced by
+    /// `fill` (the engine's own pick for the empty slots) and the bench kept to players who
+    /// can still be named, without a starter or a shirt number twice.
+    static func repairedDraft(_ draft:Draft,squad:[Player],fill:([String?]) -> [String?]?) -> Draft {
+        let byID=Dictionary(squad.map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
+        func eligible(_ id:String) -> Player? {
+            guard let p=byID[id],!p.en.isEmpty,let n=p.number,(1...99).contains(n),
+                  !["out","suspended"].contains(p.availability),p.seasonAbsence == nil else{return nil}
+            return p
+        }
+        var out=draft
+        var numbers=Set<Int>(),seen=Set<String>()
+        let kept:[String?]=draft.ids.map{id in
+            guard let id,let p=eligible(id),let n=p.number,!seen.contains(id),numbers.insert(n).inserted else{return nil}
+            seen.insert(id);return id
+        }
+        // Ask the engine even when nothing was dropped: it also checks goalkeeper slots.
+        if let filled=fill(kept),filled.count==kept.count,!filled.contains(where:{$0 == nil}) {out.ids=filled}
+        else if kept != draft.ids {out.ids=kept}
+        if let bench=draft.bench {
+            let starting=Set(out.ids.compactMap{$0})
+            var used=Set(out.ids.compactMap{$0}.compactMap{byID[$0]?.number}),named=Set<String>()
+            out.bench=bench.filter{id in
+                guard !starting.contains(id),!named.contains(id),let p=eligible(id),let n=p.number,used.insert(n).inserted else{return false}
+                named.insert(id);return true
+            }
+        }
+        return out
+    }
+    /// Plays the rest of a started match at once and records the result. A paused match is
+    /// resumed first. The match room, if this match is on screen, shows the full-time view.
+    func finishNow(_ id:String) throws {
+        guard let vm,let db,let match=matches.first(where:{$0.id==id}) else{return}
+        try load(id)
+        var t=max(now,match.savedAt)
+        if let paused=match.pausedAt,let f=fixture(id) {
+            let _:String=try vm.call("Device","interrupt",[id,paused])
+            let state:String=try vm.call("Device","resume",[id,t,try f.object()])
+            try db.resume(id,at:t,kickoff:f.kickoff ?? match.kickoff,state:state)
+            matches=try db.drafts()
+        }
+        struct Result:Decodable {let phase:String;let score:[Int]}
+        let result:Result=try vm.call("Device","finishNow",[id,t])
+        t=max(t,now)
+        forecastEnds[id]=nil;displayRevision=""
+        // Full time is stored here; the match room, if open, switches to its full-time view.
+        try storeTick(id,at:t,phase:result.phase,score:result.score,display:false,force:true)
+    }
+    func finishNowReporting(_ id:String) {
+        do {try finishNow(id)} catch {release(id);notice=error.localizedDescription}
+    }
+    /// Plays every fixture of a round that can still be simulated, other than the manager's
+    /// own, straight to full time. Progress is published for the fixture list.
+    @Published private(set) var roundProgress:(done:Int,total:Int)?
+    func simulateRound(_ round:Int) async {
+        guard roundProgress == nil,!opening else{return}
+        let open=(book?.fixtures ?? []).filter{f in
+            f.round==round && f.home != clubID && f.away != clubID && gate(f)=="open"
+        }
+        guard !open.isEmpty else{return}
+        roundProgress=(0,open.count);defer{roundProgress=nil}
+        for (i,f) in open.enumerated() {
+            await start(f.id,quick:true)
+            roundProgress=(i+1,open.count)
+            // Let the list redraw between matches.
+            await Task.yield()
+            if !foreground || Task.isCancelled {break}
+        }
+    }
+    /// The manager leaves a match running: the assistant makes the planned substitutions
+    /// and the match plays on in the background until full time.
+    func backgroundGame() {
+        guard let id=visibleID,let vm,let db,let game=live,canControl(game),
+              let match=matches.first(where:{$0.id==id}),match.pausedAt==nil else{leaveGame();return}
+        do {
+            let t=max(now,match.savedAt)
+            let _:LiveGame=try vm.call("Device","autoManage",[id,t,true])
+            let raw:String=try vm.call("Device","save",[id])
+            guard try db.checkpoint(id,at:t,state:raw) else{throw GameError.message("database-write")}
+            recordedCheckpoint(id,at:t);forecastEnds[id]=nil
+            closeRoom(id);release(id)
+            scheduleSettlement()
+        }catch{notice=error.localizedDescription}
+    }
+    /// Back in the match room the manager takes the side over again from the assistant.
+    private func takeOver(_ id:String) {
+        guard let vm,let db,let match=matches.first(where:{$0.id==id}),match.pausedAt==nil,
+              Self.isAutoManaged((try? db.state(id)) ?? nil) else{return}
+        do {
+            try load(id)
+            let t=max(now,match.savedAt)
+            let _:LiveGame=try vm.call("Device","autoManage",[id,t,false])
+            let raw:String=try vm.call("Device","save",[id])
+            if try db.checkpoint(id,at:t,state:raw){recordedCheckpoint(id,at:t)}
+        }catch{}
+    }
+    /// Whether a saved match state was handed to the assistant (Device.autoManage).
+    static func isAutoManaged(_ state:String?)->Bool {
+        guard let data=state?.data(using:.utf8),
+              let object=try? JSONSerialization.jsonObject(with:data) as? [String:Any] else{return false}
+        return object["autoManage"] as? Bool == true
+    }
+    // MARK: Shared simulations
+    // With the player's consent, each finished simulation is sent as an anonymous record
+    // (Device.share: model version, seed, lineups, manager decisions, key events, player
+    // report; no device or profile identifier) to the project's relay, which stores it in the
+    // public repository for model training. Without a relay address in Info.plist nothing is
+    // asked or sent. Records wait in a small local queue until a send succeeds.
+    static let simShareKey="simShare",simShareQueueKey="simShareQueue"
+    static let simShareEndpoint:URL?={
+        guard let raw=Bundle.main.object(forInfoDictionaryKey:"TouchlineSimShareURL") as? String,
+              let url=URL(string:raw),url.scheme=="https" else{return nil}
+        return url
+    }()
+    var simShareAvailable:Bool {Self.simShareEndpoint != nil}
+    /// nil until the player answers the one-time question.
+    @Published var simShare:Bool?=UserDefaults.standard.object(forKey:LeagueStore.simShareKey) as? Bool
+    @Published var askSimShare=false
+    private var simShareSending=false
+    func setSimShare(_ on:Bool) {
+        simShare=on;askSimShare=false
+        UserDefaults.standard.set(on,forKey:Self.simShareKey)
+        if on {Task{await sendSharedSimulations()}}
+        else {try? db?.set(Self.simShareQueueKey,[String]())}
+    }
+    private func queueShare(_ id:String) {
+        guard simShareAvailable,simShare != false,let vm,let db else{return}
+        let app=(Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "")+" ("+(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "")+")"
+        guard let record:String=try? vm.call("Device","share",[id,["app":app,"policy":policyVersionInUse] as [String:Any]]) else{return}
+        var queue=(try? db.get(Self.simShareQueueKey,as:[String].self)) ?? []
+        queue.append(record)
+        if queue.count>40 {queue.removeFirst(queue.count-40)}
+        try? db.set(Self.simShareQueueKey,queue)
+        if simShare==nil {askSimShare=true}else{Task{await sendSharedSimulations()}}
+    }
+    /// Sends the queued records, ten at a time, until none is left. Kept on network errors,
+    /// server errors and rate limits; dropped once stored or refused as invalid.
+    func sendSharedSimulations() async {
+        guard !simShareSending,let url=Self.simShareEndpoint,let db else{return}
+        simShareSending=true;defer{simShareSending=false}
+        while simShare==true {
+            let batch=Array(((try? db.get(Self.simShareQueueKey,as:[String].self)) ?? []).prefix(10))
+            guard !batch.isEmpty else{return}
+            var request=URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:20)
+            request.httpMethod="POST"
+            request.setValue("application/json",forHTTPHeaderField:"Content-Type")
+            request.setValue("TouchlineFootball/0.1 (iOS; Premier League)",forHTTPHeaderField:"User-Agent")
+            request.httpBody=Data(("{\"records\":["+batch.joined(separator:",")+"]}").utf8)
+            guard let (_,raw)=try? await URLSession.shared.data(for:request),let status=(raw as? HTTPURLResponse)?.statusCode else{return}
+            guard (200..<300).contains(status) || ((400..<500).contains(status) && status != 429) else{return}
+            let sent=Set(batch)
+            let rest=((try? db.get(Self.simShareQueueKey,as:[String].self)) ?? []).filter{!sent.contains($0)}
+            // A queue that cannot be saved would be sent again and again.
+            do {try db.set(Self.simShareQueueKey,rest)} catch {return}
+        }
+    }
+    /// Starts the season save again: every simulated result, unfinished simulation and
+    /// abandoned attempt is deleted, so each fixture can be simulated once more. Real data,
+    /// lineups and settings stay.
+    func resetSeason() {
+        guard let db else{return}
+        do {
+            if let id=visibleID {closeRoom(id)}
+            for id in resident {let _:Bool?=try? vm?.call("Device","release",[id])}
+            resident.removeAll();forecastEnds.removeAll();lastSave.removeAll()
+            try db.resetSimulations()
+            saved=try db.saved();matches=try db.drafts();abandonedIDs=try db.abandonedIDs()
+            reportVersion+=1;seasonSquadCache.removeAll()
+            scheduleSettlement()
+        }catch{notice=error.localizedDescription}
     }
     func openGame(_ id:String,channel:DataUpdateChannel = .cached) async {
         guard let match=matches.first(where:{$0.id==id}) else{return}
-        if match.pausedAt==nil{viewGame(id);return}
+        if match.pausedAt==nil{takeOver(id);viewGame(id);return}
         guard !opening,let vm,let db,let f=fixture(id) else{return}
         opening=true;defer{opening=false}
         do {
@@ -1241,8 +1558,15 @@ final class LeagueStore: ObservableObject {
             viewGame(id)
         }catch{
             release(id)
+            noticeFixture=id
             notice=error.localizedDescription
         }
+    }
+    /// The notice's "Try again": the start or resume that failed, once more.
+    func retryNotice() async {
+        guard let id=noticeFixture else{notice="";return}
+        notice=""
+        if matches.contains(where:{$0.id==id}) {await openGame(id)} else {await start(id)}
     }
     private func viewGame(_ id:String) {
         guard matches.contains(where:{$0.id==id && $0.pausedAt==nil}) else{return}
@@ -1350,7 +1674,7 @@ final class LeagueStore: ObservableObject {
             let raw:String=try vm.call("Device","save",[id])
             if final {
                 let report:[ReportPlayer]=try vm.call("Device","report",[id])
-                if try db.finish(id,at:t,state:raw,score:score,report:report){reportVersion+=1}
+                if try db.finish(id,at:t,state:raw,score:score,report:report){reportVersion+=1;queueShare(id)}
                 saved=try db.saved();matches=try db.drafts();lastSave[id]=nil
                 if visibleID==id && !display {live=try vm.call("Device","tick",[id,t])}
                 if visibleID != id && !display {release(id)}

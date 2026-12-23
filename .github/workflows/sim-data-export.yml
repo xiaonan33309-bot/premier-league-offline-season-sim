@@ -1,0 +1,54 @@
+name: Export shared simulations
+
+# Copies new simulations that players shared (Tools/sim-relay, free Cloudflare
+# Worker + D1) into the sim-data branch. Pushes with this run's own GITHUB_TOKEN: no secrets.
+# No workflow runs on sim-data, so the commit starts nothing else.
+# Not scheduled here: this app has no relay yet (TouchlineSimShareURL in Info.plist is empty), so
+# it neither asks for nor sends simulations. Once it has its own Worker, set the address in both
+# places, add a daily schedule and restore the sharing section of PRIVACY.md and PrivacyInfo.xcprivacy.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sim-data-export
+  cancel-in-progress: false
+
+env:
+  SIM_RELAY_URL: ''
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: code
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check out sim-data (created empty the first time)
+        run: |
+          if git ls-remote --exit-code --heads "https://github.com/${GITHUB_REPOSITORY}.git" sim-data >/dev/null; then
+            git clone --depth 1 --branch sim-data "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" data
+          else
+            mkdir data && cd data && git init -q -b sim-data
+            git remote add origin "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git"
+            printf '# Shared simulations\n\nAnonymous finished-match records that players chose to share from the app (see PRIVACY.md on main). One JSON object per line, one file per day.\n' > README.md
+          fi
+      - name: Export new records
+        run: node code/Tools/export-sim-data.mjs data
+      - name: Commit
+        working-directory: data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
+          git commit -q -m "Add shared simulations $(date -u +%F)"
+          git push origin HEAD:sim-data
