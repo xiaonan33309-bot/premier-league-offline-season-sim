@@ -134,7 +134,7 @@ class Script{
     for(const [k,n] of [[T0.side,2],[this.attack,cut?0:1]])rest.filter(t=>t.side===k).slice(0,n).forEach(t=>part.add(t));
     this.tracks=this.tracks.filter(t=>part.has(t));if(cut)(this.shooter.watch??=[]).push({from:s.release-1,play:s.release,to:hit-.1});
     this.rehearse();
-    const R=hit;this.cuts=[];let f=0;for(const [name,parts,wipe] of [['move',[[this.begin,this.arrive+1.5,1]],false],['side',[[R-1.1,R-.3,.7],[R-.3,R+.2,.3],[R+.2,R+1.5,.6]],true]]){const length=parts.reduce((v,q)=>v+(q[1]-q[0])/q[2],0);this.cuts.push({name,parts,wipe,at:f,length});f+=length}
+    const R=hit;this.cuts=[];let f=0;for(const [name,parts,wipe] of [['move',[[this.begin,this.arrive+2,1]],false],['side',[[R-1.1,R-.3,.7],[R-.3,R+.2,.3],[R+.2,R+1.5,.6]],true]]){const length=parts.reduce((v,q)=>v+(q[1]-q[0])/q[2],0);this.cuts.push({name,parts,wipe,at:f,length});f+=length}
     this.direct();this.length=f;
   }
   // The runs that lead to it: the man with the ball at pace, the defender across to him and down.
@@ -142,7 +142,7 @@ class Script{
     const L=this.lib,{way,u,hit}=this.tackle,line=t=>raw[this.tracks.indexOf(t)],K=[this.start.x,this.start.z],i1=Math.round((hit-from)/D),C=line(this.shooter),W=line(this.winner),[f,len]=L.moves.slide,early=.5,c=L.list[L.clipOf[f]];
     const g=L.gone(f,early*L.fps,c),a=L.foot(Math.round(f+early*L.fps),0),b=L.foot(Math.round(f+early*L.fps),1),toe=a[2]>b[2]?a:b,x=g[0]+toe[0],z=g[1]+toe[2]-.12,place=[K[0]-way[0]*z-way[1]*x,K[1]-way[1]*z+way[0]*x];
     const go=Math.round((hit-early-from)/D),old=W.map(q=>[...q]);
-    for(let i=0;i<=n;i++){const t=(go-i)*D,v=t>0?5.4*Math.min(t,1.1)+Math.max(0,t-1.1)*4.2:0,k=step(go-2.6/D,go-1/D,i);W[i]=i>=go?[...place]:[lerp(old[i][0],place[0]-way[0]*v,k),lerp(old[i][1],place[1]-way[1]*v,k)]}
+    for(let i=0;i<=n;i++){const t=(go-i)*D,v=t>0?5.4*Math.min(t,1.1)+Math.max(0,t-1.1)*4.2:0,k=step(go-2.6/D,go-1/D,i);W[i]=i>=go+42?[this.end.x-way[0]*.5,this.end.z-way[1]*.5]:i>=go?[...place]:[lerp(old[i][0],place[0]-way[0]*v,k),lerp(old[i][1],place[1]-way[1]*v,k)]}
     this.winner.deeds.push({at:go,end:go+Math.round(2.25/D),frame:f,rate:1,mirror:false,heading:Math.atan2(way[0],way[1]),ground:1.35});this.winner.slides=true;
     // The other one: with the ball at his feet, or running on to the pass a step too late.
     const was=C[Math.max(0,i1-30)],spot=this.steal?[K[0]+u[0]*1.5,K[1]+u[1]*1.5]:[K[0]-u[0]*.72,K[1]-u[1]*.72],to=this.steal?[spot[0]-was[0],spot[1]-was[1]]:u,d=Math.hypot(...to)||1,dir=[to[0]/d,to[1]/d],pace=this.steal?clamp(d/1.7,1.8,5.2):clamp(this.moves.at(-1).speed??4.6,3.6,5.4),trips=!this.steal&&noise(this.release,this.winner.number)<.5;
@@ -628,7 +628,7 @@ export class MatchFilm{
     const s=this.scene,g=this.frame=new T.Group(),white=new T.MeshStandardMaterial({color:'#ffffff',roughness:.32}),post=(a,b)=>{const l=a.distanceTo(b),m=new T.Mesh(new T.CylinderGeometry(.06,.06,l+.1,20),white);m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(V3(0,1,0),b.clone().sub(a).normalize());m.castShadow=true;g.add(m)};
     const a=30.34,b=37.66,H=2.44;post(V3(105,0,a),V3(105,H,a));post(V3(105,0,b),V3(105,H,b));post(V3(105,H,a),V3(105,H,b));
     const cord=texture(canvas(128,128,(c,w)=>{c.clearRect(0,0,w,w);c.strokeStyle='#fff';c.lineWidth=7;c.beginPath();c.moveTo(0,0);c.lineTo(w,0);c.moveTo(0,0);c.lineTo(0,w);c.moveTo(0,w);c.lineTo(w,w);c.moveTo(w,0);c.lineTo(w,w);c.stroke()}));cord.wrapS=cord.wrapT=T.RepeatWrapping;
-    const net=(w,h,u,v,place)=>{const q=new T.PlaneGeometry(1,1,u,v),p=q.attributes.position,uv=q.attributes.uv;for(let i=0;i<p.count;i++){const c=place(uv.getX(i),uv.getY(i));p.setXYZ(i,c.x,c.y,c.z);uv.setXY(i,uv.getX(i)*w/.12,uv.getY(i)*h/.12)}q.computeVertexNormals();const m=new T.Mesh(q,new T.MeshStandardMaterial({map:cord,transparent:true,depthWrite:false,alphaTest:.12,side:T.DoubleSide,color:'#f3f6fa',roughness:.7}));g.add(m);return m};
+    const net=(w,h,u,v,place)=>{const q=new T.PlaneGeometry(1,1,u,v),p=q.attributes.position,uv=q.attributes.uv;for(let i=0;i<p.count;i++){const c=place(uv.getX(i),uv.getY(i));p.setXYZ(i,c.x,c.y,c.z);uv.setXY(i,uv.getX(i)*w/.12,uv.getY(i)*h/.12)}q.computeVertexNormals();const m=new T.Mesh(q,new T.MeshStandardMaterial({map:cord,transparent:true,depthWrite:false,alphaTest:.12,side:T.DoubleSide,color:'#e9e6df',roughness:1}));g.add(m);return m};
     const back=y=>lerp(107,106.15,y/H);
     this.net=net(7.32,2.5,48,18,(u,v)=>V3(back(v*H),v*H,lerp(a,b,u)));this.net.userData.rest=this.net.geometry.attributes.position.array.slice();
     net(7.32,1.2,24,4,(u,v)=>V3(lerp(105,106.15,v),H,lerp(a,b,u)));for(const z of [a,b])net(1.7,2.44,6,8,(u,v)=>V3(lerp(105,back(v*H),u),v*H,z));
@@ -945,10 +945,10 @@ const w=S.tackle.way,me=S.at(S.winner,time),he=S.at(S.shooter,time),q=ease(k),on
     const focus=c.name==='goal'?V3(103,0,34):L;this.sun.position.set(focus.x-13,30,focus.z+(S.start.z<34?-20:20));this.sun.target.position.set(focus.x,0,focus.z);this.rim.position.set(focus.x+24,16,focus.z+(S.start.z<34?18:-18));this.rim.target.position.copy(focus);
     this.dust(S,time);
     // Live pictures are evenly lit; slow motion has the light behind the players.
-    const film=c.name==='move'?0:1;this.sky.intensity=lerp(1.25,.8,film);this.rim.intensity=lerp(1.5,3.6,film);this.sun.intensity=lerp(3.1,2.9,film);this.bloom.strength=lerp(.12,.24,film);this.lens.uniforms.mood.value=film;this.phones.visible=!!film;
+    const film=c.name==='move'?0:1;this.sky.intensity=lerp(1.25,.8,film);this.rim.intensity=lerp(1.5,3.4,film);this.rim.color.set(film?'#d3e2fb':'#9cc4ff');this.sun.intensity=lerp(3.1,2.9,film);this.bloom.strength=lerp(.12,.24,film);this.lens.uniforms.mood.value=film;this.phones.visible=!!film;
     this.focus.enabled=this.smooth.enabled=!!film;if(film){
-      // The assistant pulls focus from the striker to the ball, never behind the goal line.
-      const man=S.at(S.shooter,time),look=c.name==='joy'?L:S.tackle?L:V3(man.x,1,man.z).lerp(V3(Math.min(b.x,104.5),b.y,b.z),step(S.release+.05,S.release+.4,time)),u=this.focus.uniforms,e=this.camera.getWorldDirection(V3());
+      // The assistant pulls focus from the striker to the ball, never behind the goal line; behind the net the keeper is the subject.
+      const man=S.at(S.shooter,time),at=S.at(S.keeper,time),look=c.name==='joy'||S.tackle?L:c.name==='goal'?V3(at.x,1,at.z):V3(man.x,1,man.z).lerp(V3(Math.min(b.x,104.5),b.y,b.z),step(S.release+.05,S.release+.4,time)),u=this.focus.uniforms,e=this.camera.getWorldDirection(V3());
       u.sharp.value=Math.max(1.5,look.clone().sub(cam).dot(e));u.near.value=this.camera.near;u.far.value=this.camera.far;u.open.value=c.name==='side'?.034:c.name==='joy'?.03:.012;u.depth.value=this.composer.readBuffer.depthTexture;this.phones.material.size=u.open.value*this.tall*1.2;
     }
     // Blades where the lens is low and near.
