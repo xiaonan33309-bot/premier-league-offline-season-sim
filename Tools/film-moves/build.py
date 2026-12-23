@@ -325,6 +325,8 @@ if __name__=='__main__':
           'Rushed_FR':(3.3,20),'Rushed_BR':(3.3,16),'Rushed_SR':(2,16),'OnToesCrouched_FR':(3.3,12),'OnToesCrouched_BR':(3.3,16),'OnToesCrouched_SR':(3.3,18),'OnToesCrouched_ID':(0,3),'Neutral_SR':(3.3,12),'Neutral_FW':(4,22),'Neutral_FR':(4,24),'Neutral_BR':(4,18),'Neutral_SW':(4,16),'Neutral_TR1':(4,44),'Neutral_ID':(1,13),'WideLegs_ID':(1,10),'124_06':(1.6,5.3),'18_05':(.4,3.6),'19_05':(.4,3.6)}
     # Moves over the ground: the body has no clear front there, so the way he travels is his heading.
     roll=['slide','knees','knees 2','128_11','127_23'];ups=('140_01','140_02')
+    # A shot in a real match, from video.
+    shots=act[:6]+['strike'];act.append('strike')
     # Joy after a goal: whole captured cheers.
     cheers=['knees','knees 2','m-cheer-05','m-cheer-04','f-cheer-02']
     rows=[];index=[]
@@ -382,7 +384,7 @@ if __name__=='__main__':
     starts={n:(f,l) for n,f,l,_ in index}
     # The moment of contact: the toe passes the standing ankle; the ball lies just beyond the toe.
     kicks=[]
-    for n in act[:6]:
+    for n in [n for n in shots if n in C]:
         a=C[n];P,Q=fk(a);v=np.linalg.norm(np.gradient(P['RightToeBase'],axis=0),axis=1);i=v.argmax()
         d=P['RightToeBase'][i+1]-P['RightToeBase'][i-1];hd=np.arctan2(d[0],d[2]);al=lambda k:((P['RightToeBase'][k]-P['LeftFoot'][k])*[np.sin(hd),0,np.cos(hd)]).sum()
         k=i
