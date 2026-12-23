@@ -1551,10 +1551,6 @@ function rollMotion(s,m,from,memory,M){
     const mirror=mirrors[beaten.side],a=flip(m.ballFrom,mirror),b=flip(m.ballTo,mirror),side=beaten.at.y>=a.y+(b.y-a.y)*.5?1:-1;
     beaten.led=true;beaten.goal=pos(a.x+(b.x-a.x)*.5,a.y+(b.y-a.y)*.5+side*2.6);
   }
-  const marker=s.marker&&players.find(p=>p.id===s.marker);
-  if(marker&&!marker.keeper&&!marker.led){
-    const spot=flip(m.ballTo,mirrors[marker.side]);marker.led=true;marker.goal=pos(spot.x-1.1,spot.y+(spot.y>34?-.7:.7));
-  }
   // Repeatable variation: the same match always draws the same runs.
   const seed=Math.imul((s.seed>>>0)^0x9e3779b9,0x85ebca6b);
   const uniform=(index,second,k)=>{
@@ -1811,8 +1807,6 @@ function setPieceDelivery(s,side,ball,dir,points,op,P){
     // The attacker wins the first contact; the next action is a header or shot from a cross.
     taker.stats.completed++;
     Object.assign(loc(receiver)||{},spot);
-    // In a crowded box he is marked: the nearest defender goes to the ball with him.
-    if(s.decisionModel?.live)s.marker=nearest(op.ids.slice(1).filter(Boolean).map(loc).filter(Boolean),spot)?.id;
     s.owner=receiver;s.assist=taker.id;addEvent(s,'pass',side,taker.id,receiver);s.events.at(-1).move='cross';
     // First contact from a corner: often an attempt straight away, mostly with the head.
     if(SP&&random(s)<SP.firstShot)s.firstContact={id:receiver,header:random(s)<SP.header};
@@ -2248,8 +2242,6 @@ function action(s){
     // A corner comes from the flag, wherever the ball went out.
     if(flag)s.motion.ballFrom=flag;
   }
-  // The man who marks a corner's target belongs to this movement alone.
-  delete s.marker;
   pitchMotion(s);
   s.deadAfter=s.rulesVersion===2?dead:dead||random(s)<.065;
   const touch=s.pendingCard?dt:clamp(Math.ceil(s.motion.delay+s.motion.travel),1,dt);
