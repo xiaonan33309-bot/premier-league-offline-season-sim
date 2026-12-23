@@ -1,0 +1,10 @@
+# Reference only: the Worker is created and edited in the Cloudflare dashboard (no API token).
+name = "touchline-sim-relay"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "touchline-sim-data"
+database_id = "set-in-dashboard"

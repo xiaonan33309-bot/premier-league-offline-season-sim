@@ -12,17 +12,23 @@ struct MatchRoom:View{
             l.holdMatch(entry == .lineup || entry == .instructions)
         }
         // The lineup and tactics sheets show their own errors inline.
-        .noticeAlert(active:panel == nil && !helpOpen && !confirmExit)
+        .noticeAlert(active:panel == nil && !helpOpen && !confirmExit,actions:[.fixLineup]){action in
+            if action == .fixLineup {panel = .lineup}
+        }
     }
     private var room:some View{
         ScrollView{if let g=matchDisplay.game{VStack(alignment:.leading,spacing:10){
             MatchScoreboard(home:l.club(g.teams[0].club)?.name(l.language) ?? g.teams[0].club,
                             away:l.club(g.teams[1].club)?.name(l.language) ?? g.teams[1].club,
                             score:g.score,clock:clock(g),
-                            state:g.phase=="final" ? l.tr("全场结束","Full time","試合終了"):g.phase=="break" ? l.tr("中场休息","Half-time","ハーフタイム"):l.tr("比赛进行中","Live match","試合中"))
+                            state:g.phase=="final" ? l.tr("全场结束","Full time","試合終了"):g.phase=="break" ? l.tr("中场休息","Half-time","ハーフタイム"):tense(g) ? l.tr("最后时刻","Closing minutes","終盤"):l.tr("比赛进行中","Live match","試合中"),tense:tense(g))
             MatchPresentation(game:g)
             if g.phase=="playing" || g.phase=="break" {
                 MatchSpeedControl(speed:Int(g.speed ?? 1))
+                Button{l.finishNowReporting(g.fixture)}label:{
+                    Label(l.tr("直接出结果","Show the result now","すぐに結果を見る"),systemImage:"forward.end.fill")
+                        .font(.subheadline.weight(.semibold)).frame(maxWidth:.infinity,minHeight:40)
+                }.buttonStyle(.bordered).tint(Ink.leaf).accessibilityIdentifier("match.finishNow")
             }
             if g.phase=="playing",let added=g.added {
                 Label(l.tr("本半场至少补时 \(added/60) 分钟","At least \(added/60) minutes added this half","このハーフの追加時間は最低\(added/60)分"),systemImage:"timer").font(.subheadline.bold()).foregroundStyle(Ink.leaf)
@@ -55,7 +61,18 @@ struct MatchRoom:View{
                     HStack(spacing:22){resultLinks(g)}
                     VStack(alignment:.leading,spacing:0){resultLinks(g)}
                 }.font(.subheadline.weight(.semibold)).foregroundStyle(Ink.leaf)
+                if let f=l.fixture(g.fixture),
+                   let best=l.bestRated(f,ratings:l.simulatedRatings(g.fixture),rows:l.report(true,g.fixture),simulated:true) {
+                    Text(l.tr("本场最佳","Player of the match","マン・オブ・ザ・マッチ")).font(.headline).foregroundStyle(.white)
+                    BestRatedRow(best:best,dark:true)
+                        .padding(10).frame(maxWidth:.infinity,alignment:.leading)
+                        .background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:12))
+                }
             }
+            Text(l.tr("进球与红黄牌","Goals & cards","得点・警告・退場")).font(.headline).foregroundStyle(.white)
+            MatchGoalsAndCards(game:g,events:g.keyEvents ?? Array(g.events.reversed()),dark:true)
+                .padding(10).frame(maxWidth:.infinity,alignment:.leading)
+                .background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:12))
             Text(l.tr("文字解说","Commentary","実況")).font(.headline).foregroundStyle(.white)
             LazyVStack(alignment:.leading,spacing:6){
                 ForEach(g.events){e in HStack(alignment:.firstTextBaseline,spacing:12){Text(e.stamp).font(.caption.monospacedDigit()).foregroundStyle(Ink.leaf).frame(minWidth:44,alignment:.leading);Text(matchCommentary(e,g,l)).font(.subheadline).foregroundStyle(.white);Spacer()}.padding(.vertical,4)}
@@ -68,7 +85,7 @@ struct MatchRoom:View{
             ToolbarItem(placement: .topBarLeading) {
                 Group {
                     if let game = matchDisplay.game, l.canControl(game) {
-                        Button(l.tr("退出比赛","Leave match","試合を退出")) { confirmExit = true }
+                        Button(l.tr("离开","Leave","退出")) { confirmExit = true }
                     } else {
                         Button(l.tr("关闭","Close","閉じる")) { l.leaveGame() }
                     }
@@ -87,14 +104,13 @@ struct MatchRoom:View{
         }
         .interactiveDismissDisabled(matchDisplay.game.map{l.canControl($0)} ?? false)
         .confirmationDialog(l.tr("退出这场模拟？","Leave this match?","試合を退出しますか？"),isPresented:$confirmExit,titleVisibility:.visible){
-            Button(l.tr("退出比赛","Leave match","試合を退出"),role:.destructive){l.leaveGame()}
-            Button(l.tr("继续比赛","Keep playing","試合を続ける"),role:.cancel){}
+            Button(l.tr("后台继续比赛","Keep it running in the background","バックグラウンドで続ける")){l.backgroundGame()}
+            Button(l.tr("暂停并退出","Pause and leave","一時停止して退出")){l.leaveGame()}
+            Button(l.tr("继续观看","Keep watching","観戦を続ける"),role:.cancel){}
         }message:{
-            if let id=matchDisplay.game?.fixture,let kickoff=l.fixture(id)?.kickoff,kickoff>l.now{
-                Text(l.tr("比分和阵容将暂停在当前时刻。请在真实开球前回来续赛。","Your score and lineups will be held. Return before real kickoff to resume.","現在のスコアと布陣を保存します。実際のキックオフ前に再開してください。"))
-            }else{
-                Text(l.tr("真实开球时间已过，现在退出会作废这场模拟。","Real kickoff has passed. Leaving now discards this unfinished match.","実際のキックオフを過ぎました。退出するとこの試合は無効になります。"))
-            }
+            // Background: the match plays on and the assistant makes the substitutions.
+            // Pause (LeagueStore.leaveGame) holds it, to resume any time.
+            Text(l.tr("后台继续：比赛照常进行，由助理换人，随时可以回来接手。暂停：比分和比赛时间停在当前时刻，之后随时继续。","In the background the match plays on and your assistant makes the substitutions; come back any time to take over. Pause holds the score and clock until you resume.","バックグラウンドでは試合が続き、交代はアシスタントが行います。いつでも戻って指揮できます。一時停止ではスコアと時間を保存し、いつでも再開できます。"))
         }
         .sheet(item:$panel){entry in
             if let g=matchDisplay.game{
@@ -143,6 +159,10 @@ struct MatchRoom:View{
         NavigationLink { ReportView(sim:true,id:g.fixture) } label:{
             Label(l.tr("赛后统计","Match report","試合記録"),systemImage:"list.bullet.rectangle").frame(minHeight:44)
         }
+    }
+    /// From the 80th minute with at most one goal between the sides.
+    private func tense(_ g:LiveGame)->Bool {
+        g.phase=="playing" && g.half==2 && g.clock>=2100 && abs(g.score[0]-g.score[1])<=1
     }
     private func clock(_ g:LiveGame)->String{
         if g.phase=="final"{return "FT"}
@@ -210,6 +230,7 @@ struct MatchRoom:View{
             if e.reason=="straight"{return l.tr("\(a) 被直接出示红牌。","A straight red for \(a).","\(a)に一発退場のレッドカード。")}
             return l.tr("\(a) 被罚下。","\(a) is sent off.","\(a)は退場。")
         case "carry":
+            if e.move=="takeOn",!b.isEmpty{return l.tr("\(a) 带球突破，过掉了 \(b)！","\(a) dribbles past \(b)!","\(a)がドリブル突破、\(b)をかわす！")}
             if e.move=="takeOn"{return l.tr("\(a) 面对防守，继续带球推进。","\(a) drives forward under pressure.","\(a)が相手に寄せられながらドリブルで前進。")}
             return l.tr("\(a) 带球向前。","\(a) carries the ball forward.","\(a)がドリブルで前進。")
         case "half":return l.tr("上半场结束。","Half-time.","前半終了。")
@@ -284,7 +305,9 @@ private struct MatchDataProvenance:View {
                 case "mixed":
                     Text(l.tr("部分专业资料 · 另一队伤停未确认","Partial Sportmonks coverage · one squad’s absences unconfirmed","Sportmonksは一部のみ・一方のチームの出場可否は未確認"))
                 default:
-                    Text(l.tr("公开名单 · 伤停未确认","Public squads · injuries and suspensions unconfirmed","公開名簿・けがと出場停止は未確認"))
+                    Text(l.availability == nil
+                         ? l.tr("公开名单 · 伤停未确认","Public squads · injuries and suspensions unconfirmed","公開名簿・けがと出場停止は未確認")
+                         : l.tr("公开名单 · 按公开伤停名单排除缺阵球员","Public squads · absences from the published injury list","公開名簿・公開された負傷者リストを反映"))
                 }
             }
         }
@@ -615,7 +638,8 @@ struct MatchLineupView: View {
                     }
                 }
                 Text(vacant ? (injuredVacancy(id,team) ? l.tr("伤退空位","Injury gap","負傷で空き"):l.tr("空位","Vacant","空き")) : shortName(p))
-                    .font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                    .font(.caption2.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.center)
+                    .fixedSize(horizontal:false,vertical:true)
                     .foregroundStyle(.white).frame(maxWidth:78)
                     .padding(.horizontal,4).background(selected ? Ink.green:.black.opacity(0.35),in:Capsule())
                 if let fitness=p?.fitness,!vacant {
@@ -634,9 +658,7 @@ struct MatchLineupView: View {
     }
     private func shortName(_ p:ActivePlayer?)->String{
         guard let p else{return ""}
-        let name=p.name(l.language)
-        if l.language == .en || l.language.isEuropean, let last=name.split(separator:" ").last {return String(last)}
-        return name
+        return pitchName(p.name(l.language),language:l.language)
     }
 
     @ViewBuilder private func hint(_ team:ActiveTeam)->some View{

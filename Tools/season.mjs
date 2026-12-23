@@ -5,6 +5,7 @@ import { getJSON, wikiRevisions, wikidataEntities } from './wiki.mjs';
 import { updatePublicReports } from './update-public-reports.mjs';
 import { assistLeaders } from './update-public-leaders.mjs';
 import { supplementRoster } from './supplement-roster.mjs';
+import { mainlandNames, applyMainlandNames } from './mainland-names.mjs';
 import '../Touchline/Resources/feeds.js';
 const root = new URL('../', import.meta.url);
 const rows = [
@@ -62,6 +63,7 @@ let season={season:'2026/27',rosterHash:release.sha256,rosterDate:manifest.gener
 season=await supplementRoster(season);
 // Assists from the season article, ESPN and the club season articles together.
 try{season.leaderboards.assists=(await assistLeaders(season,league)).board}catch{}
+applyMainlandNames(season.players,await mainlandNames());
 await updatePublicReports(season);
 await fs.writeFile(new URL('Touchline/Resources/season.json',root),JSON.stringify(season));
 console.log(clubs.length,fixtures.length,players.length,'players, zh',players.filter(p=>p.zh).length,'ja',players.filter(p=>p.ja).length);

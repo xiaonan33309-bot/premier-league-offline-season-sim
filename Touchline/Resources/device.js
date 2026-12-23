@@ -35,10 +35,15 @@ function rosterPlayer(p){
     playingTendency:standout?{kind:standout[0],direction:standout[1]>0?'high':'low'}:undefined,
     positions:positions?.length?positions:undefined};
 }
+// Goals and cards shown so far, oldest first: the commentary keeps only the last 35
+// events, so the match summary (scorers, bookings) needs its own complete list.
+const KEY_EVENTS=new Set(['goal','ownGoal','yellow','red']);
+const SHARED_EVENTS=new Set(['goal','ownGoal','yellow','red','sub','injury','penaltyAwarded','save','miss','offside','corner']);
+function keyEvents(s,count){return s.events.slice(0,count).filter(e=>KEY_EVENTS.has(e.kind))}
 function brief(s,now,timing=clock(s,now)){
   const view=visible(s,timing.elapsed);
-  return {fixture:s.fixture,rulesVersion:s.rulesVersion,dataMode:s.dataMode,dataChannel:s.dataChannel,verifiedAt:s.verifiedAt,rosterAsOf:s.rosterAsOf,availabilityAsOf:s.availabilityAsOf,usedCachedData:s.usedCachedData,start:s.start,half:s.half,phase:s.phase,...timing,added:s.added,score:view.score,controlled:s.controlled,confirmed:s.kitConfirmed,motion:s.motion,
-    events:s.events.slice(Math.max(0,view.count-35),view.count).reverse(),teams:s.teams.map((t,i)=>({club:t.club,shape:t.shape,layout:t.layout,kit:t.kit,ids:t.ids,bench:t.bench,subs:t.subs,windows:t.windows,injuryVacancies:t.injuryVacancies,instructions:t.instructions,players:Object.values(t.squad).map(rosterPlayer),pending:!!s.pending[i]}))};
+  return {fixture:s.fixture,rulesVersion:s.rulesVersion,dataMode:s.dataMode,dataChannel:s.dataChannel,verifiedAt:s.verifiedAt,rosterAsOf:s.rosterAsOf,availabilityAsOf:s.availabilityAsOf,usedCachedData:s.usedCachedData,start:s.start,half:s.half,phase:s.phase,...timing,added:s.added,score:view.score,controlled:s.controlled,confirmed:s.kitConfirmed,motion:Engine.pitchMotion(s),
+    events:s.events.slice(Math.max(0,view.count-35),view.count).reverse(),keyEvents:keyEvents(s,view.count),teams:s.teams.map((t,i)=>({club:t.club,shape:t.shape,layout:t.layout,kit:t.kit,ids:t.ids,bench:t.bench,subs:t.subs,windows:t.windows,injuryVacancies:t.injuryVacancies,instructions:t.instructions,players:Object.values(t.squad).map(rosterPlayer),pending:!!s.pending[i]}))};
 }
 // Squad order and translated names are frozen when a match starts. A display cursor
 // belongs to exactly one restored engine instance; an unfamiliar cursor gets a new roster.
@@ -63,6 +68,8 @@ g.Device={
     const state=Engine.make(input);
     if(speeds.includes(input.speed)&&input.speed!==1)state.pace={speed:input.speed,wall:state.start,sim:state.start};
     state.replayPitch={version:1,players:state.teams.flatMap(team=>Object.keys(team.squad)),frames:[]};
+    // The kickoff choices of both sides, kept for the optional shared match record (Device.share).
+    state.shareStart=state.teams.map(t=>({club:t.club,shape:t.shape,layout:t.layout??null,ids:t.ids.slice(),bench:t.bench.slice(),instructions:t.instructions??null}));
     return JSON.stringify(state);
   },
   restore(raw){const s=JSON.parse(raw);if(s.version!==1)throw Error('version');sessions.set(s.fixture,s);return s.fixture},
@@ -93,13 +100,13 @@ g.Device={
     const known=old && old.revision===previous && old.start===s.start && seen.count>=old.count;
     const segmentChanged=!known || old.elapsed!==s.elapsed || old.phase!==s.phase || old.command!==command;
     if(known && !segmentChanged && seen.count===old.count)return {...timing,revision:old.revision};
-    const revision=String(++nextDisplayRevision);
-    displays.set(s,{revision,start:s.start,elapsed:s.elapsed,phase:s.phase,count:seen.count,command,motion:s.motion});
+    const revision=String(++nextDisplayRevision),motion=Engine.pitchMotion(s);
+    displays.set(s,{revision,start:s.start,elapsed:s.elapsed,phase:s.phase,count:seen.count,command,motion});
     if(!known)return {...timing,revision,game:brief(s,at,timing)};
     const first=Math.max(old.count,seen.count-35);
     const update={half:s.half,phase:s.phase,added:s.added,score:seen.score,
-      events:s.events.slice(first,seen.count).reverse()};
-    if(s.motion!==old.motion)update.motion=s.motion;
+      events:s.events.slice(first,seen.count).reverse(),keyEvents:keyEvents(s,seen.count)};
+    if(motion!==old.motion)update.motion=motion;
     if(segmentChanged)update.teams=[teamUpdate(s,0),teamUpdate(s,1)];
     return {...timing,revision,update};
   },
@@ -153,10 +160,37 @@ g.Device={
     deadlines.set(source,end);return end;
   },
   forecast,
+  // Play the rest of a match at once: match time jumps past any possible full time and the
+  // engine plays every remaining event now. The result is recorded as ending at this moment.
+  finishNow(id,now){
+    const s=sessions.get(id);
+    if(!s||s.pausedAt!=null)throw Error('paused');
+    if(s.hold!=null)g.Device.hold(id,now,false);
+    if(s.phase!=='final'&&s.phase!=='abandoned'){
+      // Nobody is on the touchline for the rest: the assistant makes the planned changes.
+      s.autoManage=true;
+      const end=s.start+4*60*60;
+      s.pace={speed:s.pace?.speed??1,wall:now-(end-s.start),sim:s.start};
+      Engine.advance(s,end);
+      if(s.phase==='final'||s.phase==='abandoned')s.endedAt=Math.min(now,s.endedAt??now);
+    }
+    commands.set(s,(commands.get(s)||0)+1);deadlines.delete(s);
+    return {phase:s.phase,score:s.score};
+  },
+  // The manager hands the side to the assistant (the match runs in the background): the
+  // engine then makes the same planned substitutions it makes for a computer side.
+  autoManage(id,now,on){
+    const [s,at]=sessionAt(id,now);
+    if(on)s.autoManage=true;else delete s.autoManage;
+    commands.set(s,(commands.get(s)||0)+1);deadlines.delete(s);
+    return brief(s,at);
+  },
   command(id,now,side,kind,value){
     const [s,at]=sessionAt(id,now);
     if(s.pausedAt!=null||![0,1].includes(side))throw Error('control');
     Engine.tactics(s,side,kind,value,at);
+    // Every accepted manager decision, with the match moment, for the shared match record.
+    (s.managerLog??=[]).push({half:s.half,second:Math.max(0,Math.round(at-s.start)),side,kind,value});
     commands.set(s,(commands.get(s)||0)+1);deadlines.delete(s);
     return brief(s,at);
   },
@@ -177,6 +211,22 @@ g.Device={
   replayPitch(id){
     const s=sessions.get(id);
     return s?.phase==='final'&&s.replayPitch?.version===1?s.replayPitch:null;
+  },
+  // A compact, anonymous record of a finished match for model training: model and rules
+  // versions, seed, the pre-match plan, both sides' kickoff and final choices, every manager
+  // decision, key events and the player report. No device, profile or user identifier.
+  share(id,meta){
+    const s=sessions.get(id);
+    if(s?.phase!=='final')throw Error('missing');
+    return JSON.stringify({schema:1,app:meta?.app??null,policy:meta?.policy??null,fixture:s.fixture,realKickoff:s.realKickoff??null,
+      model:s.model??null,rulesVersion:s.rulesVersion,seed:s.seed,controlled:s.controlled,dataMode:s.dataMode??null,
+      rosterAsOf:s.rosterAsOf??null,availabilityAsOf:s.availabilityAsOf??null,usedCachedData:!!s.usedCachedData,
+      plan:s.strengthPlan?.goals??null,score:s.score,
+      kickoff:s.shareStart??null,
+      final:s.teams.map(t=>({club:t.club,shape:t.shape,layout:t.layout??null,ids:t.ids,instructions:t.instructions??null,subs:t.subs})),
+      decisions:s.managerLog??[],autoManaged:!!s.autoManage,
+      events:s.events.filter(e=>SHARED_EVENTS.has(e.kind)).map(e=>({side:e.side,half:e.half,minute:e.minute,added:e.added,kind:e.kind,a:e.a??null,b:e.b??null,shotType:e.shotType,shotOrigin:e.shotOrigin})),
+      report:Engine.report(s).map(p=>({id:p.id,club:p.club,role:p.role,started:p.started,appeared:p.appeared,entered:p.entered,exited:p.exited,stats:p.stats,injury:p.injury}))});
   },
   release(id){sessions.delete(id);return true},eligible(f,now,used){return Engine.windowReason(f,now,used)},
   projection(clubs,games){return Engine.table(clubs,games)},
