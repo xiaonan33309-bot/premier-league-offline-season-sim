@@ -97,6 +97,8 @@ final class PitchScene:SKScene{
         // Holding the drawn time keeps players from stepping back and forth.
         let behind=shown-game.elapsed
         if playbackRate>0,behind>0,behind<1 {elapsed=shown} else {elapsed=game.elapsed}
+        // A jump to another moment leaves no kick behind: the ball starts from that moment's own positions.
+        if behind>=1 || -behind>max(4,rate) {touch=nil;launch=nil;rolling = .zero}
         stamp=now
         let colors=game.teams.map(\.kit)
         if kits != colors{players.removeAllChildren();markers.removeAll();shirtByPlayer.removeAll();shirtTextures.removeAll();targets.removeAll();velocities.removeAll();kits=colors}
@@ -161,6 +163,7 @@ final class PitchScene:SKScene{
             case .save:
                 effects.save(at:end,text:shouts[.save] ?? "",calm:calm);if !calm {shake=4}
             case .miss:effects.miss(at:end,text:shouts[.miss] ?? "",calm:calm)
+            case .tackle:effects.tackle(at:ball.position,color:color,calm:calm)
             // At high speed the next movement may already have begun: no ribbon on the wrong pass.
             case .pass:if ours {effects.pass(from:pt(m.ballFrom.x,m.ballFrom.y),to:end,color:color,calm:calm)}
             case .takeOn:if ours {effects.takeOn(at:ball.position,color:color,calm:calm)}

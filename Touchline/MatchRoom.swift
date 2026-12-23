@@ -230,6 +230,15 @@ struct MatchRoom:View{
             if e.reason=="straight"{return l.tr("\(a) 被直接出示红牌。","A straight red for \(a).","\(a)に一発退場のレッドカード。")}
             return l.tr("\(a) 被罚下。","\(a) is sent off.","\(a)は退場。")
         case "carry":
+            if !b.isEmpty {
+                switch e.trick {
+                case "stepover":return l.tr("\(a) 踩单车晃开 \(b)！","\(a) goes past \(b) with a stepover!","\(a)がシザースで\(b)をかわす！")
+                case "roulette":return l.tr("\(a) 马赛回旋转过 \(b)！","\(a) spins away from \(b) with a roulette!","\(a)がマルセイユルーレットで\(b)をかわす！")
+                case "elastico":return l.tr("\(a) 牛尾巴过掉 \(b)！","\(a) wrong-foots \(b) with an elastico!","\(a)がエラシコで\(b)を抜く！")
+                case "rainbow":return l.tr("\(a) 彩虹过人，球从 \(b) 头顶飞过！","\(a) flicks the ball over \(b) with a rainbow!","\(a)がヒールリフトで\(b)の頭上を抜く！")
+                default:break
+                }
+            }
             if e.move=="takeOn",!b.isEmpty{return l.tr("\(a) 带球突破，过掉了 \(b)！","\(a) dribbles past \(b)!","\(a)がドリブル突破、\(b)をかわす！")}
             if e.move=="takeOn"{return l.tr("\(a) 面对防守，继续带球推进。","\(a) drives forward under pressure.","\(a)が相手に寄せられながらドリブルで前進。")}
             return l.tr("\(a) 带球向前。","\(a) carries the ball forward.","\(a)がドリブルで前進。")

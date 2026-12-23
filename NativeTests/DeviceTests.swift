@@ -783,6 +783,29 @@ final class DeviceTests:XCTestCase {
         XCTAssertEqual(MatchMomentCursor.result(score:[1,1],managedSide:0),"draw")
         XCTAssertEqual(MatchMomentCursor.result(score:[1,0],managedSide:nil),"full")
     }
+    func testFilmsOfGoodDefendingNeedDangerAndTheMovementItself() {
+        func won(_ kind:String,_ ownX:Int?,_ move:String?=nil)->MatchEvent {
+            MatchEvent(id:1,side:0,time:300,half:1,minute:6,added:0,kind:kind,a:"back",b:"striker",move:move,ownX:ownX)
+        }
+        XCTAssertEqual(PitchCue(won("tackle",18)),.tackle)
+        XCTAssertNil(PitchCue(won("tackle",60)));XCTAssertNil(PitchCue(won("tackle",nil)))
+        XCTAssertEqual(PitchCue(won("intercept",6)),.tackle)
+        XCTAssertNil(PitchCue(won("intercept",30)));XCTAssertNil(PitchCue(won("intercept",6,"recovery")))
+        func move(_ source:String,_ receiver:String,_ metres:Double)->Movement {
+            Movement(begin:0,end:3,travel:2,delay:0,from:[],to:[],ballFrom:Point2(x:80,y:30),ballTo:Point2(x:80+metres,y:30),sourceID:source,receiverID:receiver)
+        }
+        let kits=["FFFFFF","000000"]
+        XCTAssertNotNil(FilmClip(event:won("tackle",18),recent:[move("striker","back",7)],kits:kits,build:true))
+        XCTAssertNil(FilmClip(event:won("tackle",18),recent:[move("striker","winger",7)],kits:kits,build:true))
+        XCTAssertNotNil(FilmClip(event:won("intercept",6),recent:[move("striker","back",15)],kits:kits,build:true))
+        XCTAssertNil(FilmClip(event:won("intercept",6),recent:[move("striker","back",40)],kits:kits,build:true))
+        // A skill is filmed only while the same man keeps the ball.
+        var skill=MatchEvent(id:2,side:0,time:300,half:1,minute:6,added:0,kind:"carry",a:"winger",b:"back",move:"takeOn")
+        XCTAssertNil(FilmClip(event:skill,recent:[move("winger","winger",7)],kits:kits,build:true))
+        skill.trick="roulette"
+        XCTAssertNotNil(FilmClip(event:skill,recent:[move("winger","winger",7)],kits:kits,build:true))
+        XCTAssertNil(FilmClip(event:skill,recent:[move("winger","striker",7)],kits:kits,build:true))
+    }
     func testInjuryAndImmediateReplacementShareOneGraphicAndKeepBothLogEntries() {
         let kickoff = MatchEvent(id:0,side:0,time:0,half:1,minute:1,added:0,kind:"kickoff",a:"a",b:nil)
         let injury = MatchEvent(id:1,side:0,time:120,half:1,minute:3,added:0,kind:"injury",a:"a",b:nil,reason:"withdrawn")

@@ -1000,6 +1000,22 @@ function skillZ(p,key){
   const r=p?.ratings,v=r?.attrs?.[key];if(!Number.isFinite(v))return 0;
   const m=skillNorms?.[r.group]?.[key]??65;return clamp((v-m)/11,-3,3);
 }
+// How a dribbler went past his man: a name for the commentary and the film. It is settled after the
+// run has succeeded and from the event itself, without random(s), so no result depends on it.
+// Skill, flair and the place decide: most players just run past, the rainbow flick is for the few.
+function trickOf(s,p,o,gap){
+  const flair=personaOf(p).flair,feet=(skillZ(p,'dribbling')+skillZ(p,'technique'))/2;
+  const gift=.6*feet+.2*skillZ(p,'agility')+.4*flair-({DF:.8,MF:.2}[p.role]??0);
+  let h=2166136261;for(const c of `${p.id}|${s.events.length}|${s.play}`)h=Math.imul(h^c.charCodeAt(0),16777619);
+  const next=()=>{h=Math.imul(h^h>>>15,2246822507);h=Math.imul(h^h>>>13,3266489909);h^=h>>>16;return (h>>>0)/4294967296};
+  if(next()>=clamp(1/(1+Math.exp(1.9-1.3*gift)),.02,.75))return null;
+  const wide=Math.abs(o.y-34)>17,close=gap<2.2;
+  const kinds={stepover:wide?1.5:1,roulette:.7*Math.exp(.4*feet)*(close?1.5:.7)*(wide?.7:1),
+    elastico:feet>0?.35*Math.exp(.5*gift):0,rainbow:gift>.9&&flair>0&&o.x>52?.1*Math.exp(.5*gift)*(wide?1.6:.8):0};
+  let left=next()*Object.values(kinds).reduce((a,b)=>a+b,0);
+  for(const kind in kinds)if((left-=kinds[kind])<0)return kind;
+  return 'stepover';
+}
 // Team tactics: route (-1 patient build-up with through balls, +1 direct long balls
 // on the counter) and delivery (-1 low crosses and cut-backs, +1 high crosses).
 function passTypePreference(type,I,T,holder,receiver,counter){
@@ -1551,10 +1567,6 @@ function rollMotion(s,m,from,memory,M){
     const mirror=mirrors[beaten.side],a=flip(m.ballFrom,mirror),b=flip(m.ballTo,mirror),side=beaten.at.y>=a.y+(b.y-a.y)*.5?1:-1;
     beaten.led=true;beaten.goal=pos(a.x+(b.x-a.x)*.5,a.y+(b.y-a.y)*.5+side*2.6);
   }
-  const marker=s.marker&&players.find(p=>p.id===s.marker);
-  if(marker&&!marker.keeper&&!marker.led){
-    const spot=flip(m.ballTo,mirrors[marker.side]);marker.led=true;marker.goal=pos(spot.x-1.1,spot.y+(spot.y>34?-.7:.7));
-  }
   // Repeatable variation: the same match always draws the same runs.
   const seed=Math.imul((s.seed>>>0)^0x9e3779b9,0x85ebca6b);
   const uniform=(index,second,k)=>{
@@ -1811,8 +1823,6 @@ function setPieceDelivery(s,side,ball,dir,points,op,P){
     // The attacker wins the first contact; the next action is a header or shot from a cross.
     taker.stats.completed++;
     Object.assign(loc(receiver)||{},spot);
-    // In a crowded box he is marked: the nearest defender goes to the ball with him.
-    if(s.decisionModel?.live)s.marker=nearest(op.ids.slice(1).filter(Boolean).map(loc).filter(Boolean),spot)?.id;
     s.owner=receiver;s.assist=taker.id;addEvent(s,'pass',side,taker.id,receiver);s.events.at(-1).move='cross';
     // First contact from a corner: often an attempt straight away, mostly with the head.
     if(SP&&random(s)<SP.firstShot)s.firstContact={id:receiver,header:random(s)<SP.header};
@@ -2109,7 +2119,8 @@ function action(s){
     else {
       // b: the defender he leaves behind, when the run carries him past.
       const past=DM&&contested&&!near.keeper&&(dir?near.x-target.x:target.x-near.x)>=1;
-      addEvent(s,'carry',side,last,past?near.id:null);if(contested)s.events.at(-1).move='takeOn'}
+      addEvent(s,'carry',side,last,past?near.id:null);if(contested)s.events.at(-1).move='takeOn';
+      const trick=past?trickOf(s,holder,o,dist(near,ball)):null;if(trick)s.events.at(-1).trick=trick}
     travel=dt;
   }else{netRecord(s,side,'pass',o);
     const pressure=s.rulesVersion===2?clamp(1-dist(near,ball)/9,0,1):0;
@@ -2232,7 +2243,7 @@ function action(s){
   const active=loc(s.owner);
   if(active&&!s.restart){active.x=target.x;active.y=target.y}
   if(carrier&&last!==s.owner){carrier.x=ball.x;carrier.y=ball.y}
-  setMotion(s,points,target,start,start+dt,travel,firstOwner);if(s.marker)delete s.marker;s.next=start+dt;
+  setMotion(s,points,target,start,start+dt,travel,firstOwner);s.next=start+dt;
   if(offsideReceiver){
     s.motion.receiverID=offsideReceiver;
     s.motion.delay=dt-s.motion.travel;
@@ -2516,7 +2527,7 @@ function withPolicy(base,policy){
   if(sp?.corner&&['cross','wide','tackle'].some(k=>sp.corner[k]!==undefined&&!(sp.corner[k]>=0&&sp.corner[k]<=.9)))return null;
   const playTypes=Object.keys(tactics).length?{...base.playTypes,tactics:{...base.playTypes.tactics,...tactics}}:base.playTypes;
   const selfPlay={...(pm.selfPlay||{}),version:policy.version,trainedAt:typeof policy.trainedAt==='string'?policy.trainedAt.slice(0,10):undefined,downloaded:true};
-  return {...base,...(playTypes?{playTypes}:{}),...(sp?{setPieces:{...base.setPieces,corner:{...sp.corner,roles:{...sp.corner.roles},...(sp.corner.finish?{finish:{...sp.corner.finish}}:{})},freeKick:{bands:[...sp.freeKick.bands],direct:[...sp.freeKick.direct],xg:{...sp.freeKick.xg}}}}:{}),...(block?{defenceModel:{...base.defenceModel,block:{follow:{...block.follow},pull:{...block.pull},...(block.floor?{floor:{...block.floor}}:{}),...(block.push?{push:{...block.push}}:{}),...(block.box?{box:{...block.box}}:{}),...(block.track?{track:{...block.track}}:{}),...(block.screen?{screen:{...block.screen}}:{})}}}:{}),
+  return {...base,...(playTypes?{playTypes}:{}),...(sp?{setPieces:{...base.setPieces,corner:{...sp.corner,roles:{...sp.corner.roles},...(sp.corner.finish?{finish:{...sp.corner.finish}}:{})},freeKick:{bands:[...sp.freeKick.bands],direct:[...sp.freeKick.direct],xg:{...sp.freeKick.xg}}}}:{}),...(block?{defenceModel:{...base.defenceModel,block:{follow:{...block.follow},pull:{...block.pull},...(block.floor?{floor:{...block.floor}}:{}),...(block.push?{push:{...block.push}}:{}),...(block.box?{box:{...block.box}}:{}),...(block.track?{track:{...block.track}}:{}),...(block.screen?{screen:{...block.screen}}:{}),...(block.press?{press:{...block.press}}:{})}}}:{}),
     ...(ab?{abilityModel:{...base.abilityModel,...(ab.centre!==undefined?{centre:ab.centre}:{}),...(ab.centreSkill!==undefined?{centreSkill:ab.centreSkill}:{}),...(ab.basis!==undefined?{basis:ab.basis}:{}),...(ab.skill?{skill:structuredCloneSkill(ab.skill)}:{})}}:{}),
     ...(ie?{instructionEffects:{...base.instructionEffects,...ie}}:{}),
     ...(l9.variance?{matchVariance:{version:1,...l9.variance}}:{}),

@@ -41,3 +41,15 @@ test('a good dribbler runs at defenders more often, and the beaten defender is n
   assert.ok(past.length>=slots.length*3,`${past.length} beaten defenders`);
   for(const [s,e] of past){assert.equal(e.move,'takeOn');assert.ok(s.teams[1-e.side].squad[e.b])}
 });
+
+test('skills beat a man, belong to gifted players and never touch the result',()=>{
+  const kinds=['stepover','roulette','elastico','rainbow'];
+  const season0=slots.map(n=>play(model,n)),events=season0.flatMap(s=>s.events);
+  const tricks=events.filter(e=>e.trick);
+  assert.ok(tricks.length>=slots.length*2&&tricks.length<=slots.length*25,`${tricks.length} skills`);
+  for(const e of tricks){assert.ok(kinds.includes(e.trick));assert.ok(e.kind==='carry'&&e.move==='takeOn'&&e.b)}
+  assert.ok(tricks.filter(e=>e.trick==='rainbow').length<=tricks.length*.15,'the rainbow flick stays rare');
+  const share=value=>{const all=slots.flatMap(n=>play(model,n,p=>{if(p.ratings?.attrs)Object.assign(p.ratings.attrs,{dribbling:value,technique:value,agility:value});return p}).events).filter(e=>e.kind==='carry'&&e.b);return all.filter(e=>e.trick).length/all.length};
+  const strong=share(85),weak=share(45);
+  assert.ok(strong>weak*2,`${strong} against ${weak}`);
+});
