@@ -21,11 +21,16 @@ struct MatchStartSources {
 /// What Models/manifest.json publishes: the match policy, the player ratings, real absences
 /// and the ratings of real matches.
 struct ModelManifest {
+    /// The newest policy and film file this app can read: Engine.policyLevel and LEVEL in Film/body.js.
+    /// Whatever asks for more is left alone.
+    static let level=11,filmLevel=1
     struct Entry { let version: Int; let sha256: String; let url: URL }
     var policy: Entry?
     var players: Entry?
     var availability: Entry?
     var matchRatings: Entry?
+    /// Learned movement of the players in the 3D films, by file name (LearnedFilm.files).
+    var film: [String: Entry] = [:]
 }
 struct Response {
     let data: Data
@@ -145,16 +150,26 @@ struct HTTP {
     static func policyManifest() async throws -> ModelManifest {
         let data=try await fetch(policyRoot.appendingPathComponent("Models/manifest.json")).json()
         guard data["format"] as? Int==1 else{throw GameError.message("policy")}
-        func entry(_ item:Payload?,_ pattern:String)->ModelManifest.Entry? {
-            guard let item,let version=item["version"] as? Int,version>0,
+        func entry(_ item:Payload?,_ pattern:String,level:Int=ModelManifest.level)->ModelManifest.Entry? {
+            guard let item,(item["requires"] as? Int ?? 0)<=level,let version=item["version"] as? Int,version>0,
                   let hash=item["sha256"] as? String,hash.range(of:#"^[0-9a-f]{64}$"#,options:.regularExpression) != nil,
                   let path=item["path"] as? String,path.range(of:pattern,options:.regularExpression) != nil else{return nil}
             return .init(version:version,sha256:hash,url:policyRoot.appendingPathComponent(path))
         }
-        return ModelManifest(policy:entry(data,#"^Models/policy-[0-9]+\.json$"#),
+        // "match" is the policy for apps that know this level; the top level stays readable for older ones.
+        let policy=#"^Models/policy-[0-9]+\.json$"#
+        var film:[String:ModelManifest.Entry]=[:]
+        if let items=data["film"] as? Payload,items["format"] as? Int==1 {
+            for name in LearnedFilm.files.keys {
+                let stem=name.split(separator:".")[0],ending=name.split(separator:".")[1]
+                film[name]=entry(items[String(stem)] as? Payload,"^Models/film-\(stem)-[0-9]+\\.\(ending)$",level:ModelManifest.filmLevel)
+            }
+        }
+        return ModelManifest(policy:entry(data["match"] as? Payload,policy) ?? entry(data,policy),
                              players:entry(data["players"] as? Payload,#"^Models/player-ratings\.json$"#),
                              availability:entry(data["availability"] as? Payload,#"^Models/availability\.json$"#),
-                             matchRatings:entry(data["matchRatings"] as? Payload,#"^Models/match-ratings\.json$"#))
+                             matchRatings:entry(data["matchRatings"] as? Payload,#"^Models/match-ratings\.json$"#),
+                             film:film)
     }
     static func labels(_ ids: [String]) async throws -> Payload {
         var out: Payload=[:]

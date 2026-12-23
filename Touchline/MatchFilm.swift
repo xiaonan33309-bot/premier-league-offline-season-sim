@@ -121,16 +121,43 @@ struct FilmClip: Encodable, Identifiable {
     }
 }
 
-/// The page's own files, read from the app.
+/// What has been learned since this app was built: data for the films, never code. The page looks for it
+/// under learned/ when it opens; what is missing or does not pass its checks is replaced by the bundled files.
+enum LearnedFilm {
+    /// File names and the most bytes each may have.
+    static let files = ["body.json": 8_000_000, "moves.bin": 12_000_000]
+    static var folder: URL { URL.applicationSupportDirectory.appendingPathComponent("LearnedFilm", isDirectory: true) }
+
+    static func version(_ name: String) -> Int { UserDefaults.standard.integer(forKey: "film.\(name)") }
+    /// Data whose hash has been verified. An empty file takes the learned one away again.
+    static func store(_ data: Data, name: String, version: Int) throws {
+        guard let most = files[name], data.count <= most else { throw GameError.message("film") }
+        let url = folder.appendingPathComponent(name)
+        if data.isEmpty {
+            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+        } else {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+        }
+        UserDefaults.standard.set(version, forKey: "film.\(name)")
+    }
+    static func read(_ name: String) -> Data? {
+        guard files[name] != nil else { return nil }
+        return try? Data(contentsOf: folder.appendingPathComponent(name))
+    }
+}
+
+/// The page's own files, read from the app; learned/… are the downloaded ones.
 private final class FilmFiles: NSObject, WKURLSchemeHandler {
     static let scheme = "touchline-film"
     private static let types = ["html":"text/html","js":"text/javascript","glb":"model/gltf-binary","bin":"application/octet-stream",
-                                "webp":"image/webp"]
+                                "webp":"image/webp","json":"application/json"]
 
     func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
         guard let url = task.request.url, let folder = Bundle.main.url(forResource: "Film", withExtension: nil),
               let type = Self.types[url.pathExtension], !url.pathComponents.contains(".."),
-              let data = try? Data(contentsOf: folder.appendingPathComponent(url.path)),
+              let data = url.path.hasPrefix("/learned/") ? LearnedFilm.read(url.lastPathComponent)
+                : try? Data(contentsOf: folder.appendingPathComponent(url.path)),
               let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
                                              headerFields: ["Content-Type": type, "Content-Length": String(data.count)]) else {
             task.didFailWithError(URLError(.fileDoesNotExist))

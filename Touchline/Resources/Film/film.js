@@ -11,6 +11,7 @@ import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {Moves} from './moves.js';
+import {Body} from './body.js';
 
 const V3=(x,y,z)=>new T.Vector3(x,y,z),lerp=(a,b,k)=>a+(b-a)*k,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const ease=k=>{k=clamp(k,0,1);return k*k*(3-2*k)},step=(a,b,v)=>ease((v-a)/(b-a));
@@ -763,11 +764,22 @@ class Script{
       for(const at of t.leaps??[])jump('127_21',at,.42,.4);
       if(t.contest)jump('16_03',this.release+.04,.5,.5,1.25);if(t.wall)jump('16_03',this.release+.38+noise(t.number,4)*.06,.52,.55);
       t.track=L.follow(t.path,D,acts.sort((a,b)=>a.at-b.at),t.number??0);
+      if(L.body&&(!t.keeper||L.body.use.keeper))L.body.along(t.path,D,t.track,acts,this.about(t,D));
       // Who speeds up leans into it, who runs a bend leans inwards. The captured moves have some of that already, the plain stride none.
       const T=t.track.map((k,i)=>{const p=t.path[i],a=t.path[Math.max(0,i-4)],b=t.path[Math.min(t.path.length-1,i+4)],s=Math.sin(p.heading),c=Math.cos(p.heading),x=(b.vx-a.vx)/.4,z=(b.vz-a.vz)/.4,w=k.act||t.keeper?0:step(1.6,3.6,p.pace)*(k.run?1:.35)/9.81;const side=x*c-z*s,fro=x*s+z*c;return [clamp(side*w*.8,-.3,.3),clamp(fro*w*.6,-.14,.2),k.act||t.keeper||p.style?0:clamp(side/6,-1,1)*step(1,2.6,p.pace),k.act||t.keeper||p.style?0:step(2,6,-fro)*step(.8,2.4,p.pace),p.ready??0,k.run||t.keeper||p.style||t.deeds.some(d=>i>=d.at-4&&i<=d.end+4)?0:k.act?.6:lerp(.55,1,step(.4,1.2,p.pace))]});
       t.tilt=T.map((_,i)=>{const o=[0,0,0,0,0,0];let sum=0;for(let j=-6;j<=6;j++){const w=Math.exp(-j*j/14),v=T[clamp(i+j,0,T.length-1)];for(let c=0;c<6;c++)o[c]+=v[c]*w;sum+=w}return o.map(v=>v/sum)});
     }
     this.touches();this.guard();
+  }
+  // What a man sees while he moves, by index of his way: the ball, roughly, and the others.
+  about(t,D){
+    const spot=(q,u)=>q.path[clamp(Math.round(u),0,q.path.length-1)];
+    return {who:t.number??0,others:u=>this.tracks.filter(q=>q!==t&&q.path).map(q=>spot(q,u)),ball:u=>{
+      const time=this.begin+u*D;if(time>=this.release){const k=clamp((time-this.release)/this.flight,0,1);return [lerp(this.start.x,this.end.x,k),lerp(this.start.y,this.end.y,k),lerp(this.start.z,this.end.z,k)]}
+      const m=this.moves.findLast(q=>q.release<=time);if(!m)return [this.moves[0].from[0],.11,this.moves[0].from[1]];
+      const k=(time-m.release)/Math.max(.01,m.land-m.release);if(k<1)return [lerp(m.from[0],m.to[0],k),.11,lerp(m.from[1],m.to[1],k)];
+      const q=this.by.get(m.receiver)??this.shooter,p=q?.path&&spot(q,u);return p?[p.x+Math.sin(p.heading)*.7,.11,p.z+Math.cos(p.heading)*.7]:[m.to[0],.11,m.to[1]];
+    }};
   }
   // The keeper's save: a step for a ball near him, a fall for a low one, a leap off the near foot for the rest.
   guard(){
@@ -908,7 +920,12 @@ export class MatchFilm{
     this.flutter={beat:{value:0}};this.roar={value:0};this.badge=texture(canvas(512,256,(c,w,h)=>{c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';c.font='800 74px "Avenir Next Condensed","Helvetica Neue",Arial';c.fillText('TOUCHLINE',w/2,h*.68,w*.8);
       c.beginPath();c.moveTo(372,28);c.lineTo(424,28);c.lineTo(424,66);c.quadraticCurveTo(422,88,398,98);c.quadraticCurveTo(374,88,372,66);c.closePath();c.fill();c.globalCompositeOperation='destination-out';c.font='900 44px Arial';c.fillText('T',398,60);c.globalCompositeOperation='source-over';c.lineWidth=9;c.strokeStyle='#fff';c.beginPath();c.moveTo(92,74);c.lineTo(112,48);c.lineTo(132,74);c.stroke()}),false);
     this.squad.scene.updateMatrixWorld(true);const heads=[];this.squad.scene.traverse(o=>{if(o.isSkinnedMesh&&o.material.userData.mask)heads.push(o)});for(const o of heads)this.sprout(o);
-    this.moves=new Moves(await (await fetch(`${this.assets}moves.bin`)).arrayBuffer());
+    // Newer captured moves and a trained body may have been downloaded; what does not fit is left aside.
+    const latest=async name=>{try{const r=await fetch(`${this.assets}learned/${name}`);return r.ok?await r.arrayBuffer():null}catch{return null}};
+    const bundled=new Moves(await (await fetch(`${this.assets}moves.bin`)).arrayBuffer()),moves=await latest('moves.bin');this.moves=bundled;
+    if(moves)try{const m=new Moves(moves);if(m.replaces(bundled))this.moves=m}catch{/* the bundled ones stay */}
+    const body=await latest('body.json');if(body)try{this.moves.body=new Body(JSON.parse(new TextDecoder().decode(body)),this.moves)}catch{/* captured moments only */}
+    this.moves.forget();
     const sheet=URL.createObjectURL(new Blob([await (await fetch(this.assets+'crowd.webp')).arrayBuffer()],{type:'image/webp'}));this.fans=await new T.TextureLoader().loadAsync(sheet);URL.revokeObjectURL(sheet);this.fans.colorSpace=T.SRGBColorSpace;this.fans.anisotropy=8;
     this.stadium();return this;
   }
@@ -1082,7 +1099,7 @@ m.material.onBeforeCompile=c=>{c.uniforms.up=this.roar;c.uniforms.clock=this.flu
   }
   dressing(v){this.dressed.push(v);return v}
   cast(clip){
-    this.script=new Script(clip,this.moves);this.people?.forEach(p=>this.scene.remove(p.root));this.dressed?.forEach(v=>v.dispose());this.dressed=[];const kits=clip.kits;
+    this.moves.forget();this.script=new Script(clip,this.moves);this.people?.forEach(p=>this.scene.remove(p.root));this.dressed?.forEach(v=>v.dispose());this.dressed=[];const kits=clip.kits;
     const lum=c=>{const q=new T.Color('#'+c);return q.r*.3+q.g*.59+q.b*.11};
     const keeperKit=['f2b632','7d6bd6'],shorts=kits.map(k=>lum(k)>.35?'1a2233':'f2f3f5'),number=new Map();
     // Numbers are printed into the shirt; shirt, shorts, socks, trim and boots take the club's colours in the shader.
