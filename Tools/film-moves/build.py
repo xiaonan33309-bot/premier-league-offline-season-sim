@@ -147,6 +147,16 @@ def warp(a,src):return np.array([part(a,f) for f in src])
 def tidy(a,s=.07):
     # Some part of him is always on the grass.
     a=a.copy();a[:,1]-=g(lowest(fk(a)[0]),s);return a
+def footed(a):
+    # A camera that turns after a man does not say how far he goes: his feet do. The one that is down stays where it is.
+    a=tidy(a);a[:,[0,2]]=0;P,_=fk(a);k=['LeftFoot','LeftToeBase','RightFoot','RightToeBase'];p=np.stack([P[b] for b in k],1);h=p[:,:,1]-[.09,.02,.09,.02]
+    w=np.exp(-(h[1:]+h[:-1])/2/.018)+1e-9;w/=w.sum(1,keepdims=True);v=-((p[1:]-p[:-1])[:,:,[0,2]]*w[:,:,None]).sum(1);down=(h[1:]+h[:-1]).min(1)/2<.05
+    # With both feet off the ground he goes on as he left it.
+    i=np.arange(len(v))
+    if down.any():v=np.stack([np.interp(i,i[down],v[down,c]) for c in(0,1)],1)
+    a[1:,[0,2]]=np.cumsum(np.stack([g(v[:,c],.05) for c in(0,1)],1),0);return a
+for n in('strike','press','shield'):
+    if n in C:C[n]=footed(C[n]);print(n,'goes',(np.linalg.norm(np.diff(C[n][:,[0,2]],axis=0),axis=1)*30)[::4].round(1))
 # In the filmed high dive: the picture (30 a second) in which he leaves the ground, and that in which his knee is back on it.
 HIGH=(24,34)
 def saves(name,begin,push,catch):

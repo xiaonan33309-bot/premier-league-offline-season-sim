@@ -610,7 +610,7 @@ class Script{
       // He comes at an angle, from the side his run brings him; that also decides the foot.
       const v=pace(line,Math.round((at-.8-from)/D)),speed=Math.hypot(...v),bend=speed>1?wrap(Math.atan2(v[0],v[1])-heading):0,foot=bend>.3&&bend<2.4?-1:1;
       // A captured kick, turned so that its ball goes to the target; the run-up and the steps after it are the real ones.
-      const L=this.lib,kinds=name==='drive'?[2,3,4,5]:[0,1],[,contact,bx,bz,angle]=L.kicks[kinds[Math.floor(noise(this.release*13+j,t.number)*kinds.length)]],rate=name==='drive'?1.12:.98,c0=L.list[L.clipOf[Math.floor(contact)]],still=shot&&(this.scene==='freeKick'||this.scene==='penalty'),ahead=still||m.dead?.72:.45,out=still||m.dead?.6:name==='drive'?.4:.3;
+      const L=this.lib,kinds=name==='drive'?[6]:[0,1],[,contact,bx,bz,angle]=L.kicks[kinds[Math.floor(noise(this.release*13+j,t.number)*kinds.length)]],rate=name==='drive'?1.12:.98,c0=L.list[L.clipOf[Math.floor(contact)]],still=shot&&(this.scene==='freeKick'||this.scene==='penalty'),ahead=Math.min(still||m.dead?.72:.45,(contact-c0.from-1)/L.fps/rate),out=still||m.dead?.6:name==='drive'?.4:.3;
       const root=heading-angle*foot,s={at,heading,foot,name,shot,spot:shot?this.start.clone():m.dead?V3(m.from[0],.11,m.from[1]):null,root,bx:bx*foot,bz,contact,rate,way:[]};t.strikes.push(s);
       const K=Math.round(ahead/D),A=Math.round(out/D),c=Math.cos(root),e=Math.sin(root),point=[0,0];
       // The captured men strolled up to the ball; in play he comes at a run and only checks for the last stride.
