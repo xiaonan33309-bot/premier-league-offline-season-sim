@@ -12,6 +12,11 @@
  "availability": {
   "version": 2026122312,
   "path": "Models/availability.json",
-  "sha256": "7926c513a5d1ba2eb2a3d63859d782bd7f03c6f9250ac11d2670c1dcf36489da"
+  "sha256": "faff9b66cc8f08bade6e8669235f124c7fe948618bb04056addcf0a1b61b37c7"
+ },
+ "matchRatings": {
+  "version": 2026122312,
+  "path": "Models/match-ratings.json",
+  "sha256": "7bcef5b64f1825df32708bf025d758b9d55148c1a1506665f35ee680e04062fd"
  }
 }
