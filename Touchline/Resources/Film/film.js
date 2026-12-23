@@ -131,7 +131,9 @@ class Script{
     const way=ways.sort((a,b)=>a[0]-b[0])[0][1];
     const K=cut?[bx,bz]:[bx-way[0]*3.4,bz-way[1]*3.4],end=cut?[bx+way[0]*4.2,bz+way[1]*4.2]:[bx,bz];
     for(const q of [K,end]){q[0]=clamp(q[0],2,103.5);q[1]=clamp(q[1],1.5,66.5)}
-    this.tackle={way,u,hit};this.start=V3(K[0],.11,K[1]);this.end=V3(end[0],.11,end[1]);this.release=hit;this.flight=1.35;this.arrive=hit+this.flight;this.meet=this.arrive;this.curl=0;this.rise=.1;this.plane=104;
+    this.tackle={way,u,hit};// The slide ends on the grass inside the line, and so does the man who falls over it.
+    const over=Math.max(0,K[1]-63.5)-Math.max(0,4.5-K[1]),deep=Math.max(0,K[0]-100);for(const q of [K,end]){q[0]-=deep;q[1]-=over}
+    this.start=V3(K[0],.11,K[1]);this.end=V3(end[0],.11,end[1]);this.release=hit;this.flight=1.35;this.arrive=hit+this.flight;this.meet=this.arrive;this.curl=0;this.rise=.1;this.plane=104;
     const kz=34+clamp((K[1]-34)*.12,-2.2,2.2);this.post=[103.4,kz];this.begin=cut?s.release-1.5:hit-3.7;
     this.moves=[...(cut?[{...s,to:K,land:hit,end:hit,receiver:null}]:[]),{begin:cut?hit:this.begin,release:hit,land:hit,end:this.arrive,from:K,to:end,source:this.shooter.id,receiver:null}];
     const part=new Set([this.shooter,T0,this.keeper]);if(cut&&this.by.get(s.source))part.add(this.by.get(s.source));
@@ -179,7 +181,7 @@ class Script{
         // From where the main camera stands: the angle that takes in the taker's run-up and the far post.
         const a=Math.atan2(this.start.x-3.4-68,this.start.z+21.5),b=Math.atan2(105.5-68,37.7+21.5),far=(Math.hypot(this.start.x-68,this.start.z+21.5)+Math.hypot(37,55.5))/2,m=(a+b)/2;
         gx=lerp(gx,68+Math.sin(m)*far,set);gz=lerp(gz,-21.5+Math.cos(m)*far,set);gw=lerp(gw,Math.max(17,2*Math.tan(Math.abs(b-a)/2)*far*1.12),set);
-      }else if(set>0){const corner=this.scene==='corner';gx=lerp(gx,corner?100:lerp(this.start.x,105,.42),set);gz=lerp(gz,corner?lerp(this.moves.at(-2).from[1],34,.5):lerp(this.start.z,34,.5),set);gw=lerp(gw,corner?25:clamp((105-this.start.x)*.7+9,17,30),set)}
+      }else if(set>0){const corner=this.scene==='corner';gx=lerp(gx,corner?100:lerp(this.start.x,105,.42),set);gz=lerp(gz,corner?lerp(this.moves.at(-2).from[1],34,this.moves.at(-2).from[1]<34?.86:.5):lerp(this.start.z,34,.5),set);gw=lerp(gw,corner?25:clamp((105-this.start.x)*.7+9,17,30),set)}
       if(x===undefined){x=gx;z=gz;w=gw}
       vx+=((gx-x)*pull-vx*2*Math.sqrt(pull))*d;vz+=((gz-z)*pull-vz*2*Math.sqrt(pull))*d;vw+=((gw-w)*2.2-vw*2*Math.sqrt(2.2))*d;x+=vx*d;z+=vz*d;w+=vw*d;this.lens.push([x,z,w]);
     }
@@ -240,7 +242,9 @@ class Script{
         t.next=p;
       });
       // Shoulders need room.
-      this.tracks.forEach((a,k)=>{for(let m=0;m<k;m++){const b=this.tracks[m];// A man on the ground takes up more of it, mostly in front of his hips.
+      this.tracks.forEach((a,k)=>{for(let m=0;m<k;m++){const b=this.tracks[m];// In the tackle itself bodies do meet: the one going down keeps his line to the ball.
+        if(this.tackle&&(a===this.winner&&b===this.shooter||b===this.winner&&a===this.shooter)&&time>this.release-.6&&time<this.release+1.1)continue;
+        // A man on the ground takes up more of it, mostly in front of his hips.
         const spot=t=>{const o=t.doing!=null&&t.deeds.some(d=>d.ground)?.45:0;return [t.next[0]+t.push[0]+Math.sin(t.doing??0)*o,t.next[1]+t.push[1]+Math.cos(t.doing??0)*o,o]},A=spot(a),B=spot(b),room=(a.wall&&b.wall?.56:.95)+Math.max(A[2],B[2])*1.1;const dx=A[0]-B[0],dz=A[1]-B[1],d=Math.hypot(dx,dz)||.01;if(d>room)continue;
         const held=t=>t.doing!=null||(t===this.shooter||t===this.keeper)&&time>this.release-1.2,share=held(a)?0:held(b)?1:.5,f=(room-d)*.35;a.push[0]+=dx/d*f*share;a.push[1]+=dz/d*f*share;b.push[0]-=dx/d*f*(1-share);b.push[1]-=dz/d*f*(1-share)}});
       const ball=this.ball(time,true);
@@ -925,7 +929,7 @@ export class MatchFilm{
   // Where along the line the low camera sees boot and ball: nobody else stands in between.
   clear(S){
     if(S.stand!==undefined)return S.stand;let best=1e9;const pz=Math.max(-4.6,S.start.z-9.2),mine=new Set([S.shooter,S.winner]);
-    for(const o of [-3.4,-1.5,-5.2,.4,-7,2.2,4]){let bad=Math.abs(o+3.4)*.06;for(const dt of [-.5,-.25,-.1,0,.1,.3]){const time=S.release+dt,tx=S.start.x,tz=S.start.z,px=tx+o,l=Math.hypot(tx-px,tz-pz);for(const t of S.tracks){if(mine.has(t))continue;const a=S.at(t,time),u=((a.x-px)*(tx-px)+(a.z-pz)*(tz-pz))/l;if(u<l-.1&&u>0)bad+=Math.max(0,1.1-Math.abs((a.x-px)*(tz-pz)-(a.z-pz)*(tx-px))/l)}}if(bad<best){best=bad;S.stand=o}}
+    for(const o of [-3.4,-1.5,-5.2,.4,-7,2.2,4]){let bad=Math.abs(o+3.4)*.06;for(const [dt,who] of [[-.95,S.winner],[-.7,S.winner],[-.45,S.winner],[-.8,S.shooter],[-.5],[-.25],[-.1],[0],[.1],[.3]]){const time=S.release+dt,m=who&&S.at(who,time),tx=m?m.x:S.start.x,tz=m?m.z:S.start.z,px=tx+o,l=Math.hypot(tx-px,tz-pz);for(const t of S.tracks){if(mine.has(t))continue;const a=S.at(t,time),u=((a.x-px)*(tx-px)+(a.z-pz)*(tz-pz))/l;if(u<l-.1&&u>0)bad+=Math.max(0,1.1-Math.abs((a.x-px)*(tz-pz)-(a.z-pz)*(tx-px))/l)}}if(bad<best){best=bad;S.stand=o}}
     return S.stand;
   }
   shot(f,time){
