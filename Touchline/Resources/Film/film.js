@@ -120,12 +120,14 @@ class Script{
   win(e,s){
     const T0=this.winner=this.by.get(e.a),cut=e.kind==='intercept',L=this.lib,[bx,bz]=s.to,far=Math.hypot(bx-s.from[0],bz-s.from[1])||1,u=[(bx-s.from[0])/far,(bz-s.from[1])/far];
     this.scene='tackle';this.header=false;this.steal=cut;this.attack=1-T0.side;this.keeper=this.tracks.find(t=>t.keeper&&t.side===T0.side)??this.tracks[0];
-    const hit=cut?s.release+Math.max(.7,far/15):s.begin+clamp((s.land-s.begin)*.8,2,4.4),was=this.spline(T0,hit-1.4),side=Math.sign((was[0]-bx)*-u[1]+(was[1]-bz)*u[0])||1;
+    const hit=cut?s.release+Math.max(.7,far/15):s.begin+clamp((s.land-s.begin)*.8,2,4.4),was=this.spline(T0,hit-1.4),own=Math.sign((was[0]-bx)*-u[1]+(was[1]-bz)*u[0])||1;let side=own;
+    if(cut){const near=this.tracks.filter(t=>t.side===this.attack&&!t.keeper&&t.id!==s.source).sort((a,b)=>{const d=t=>{const p=this.spline(t,hit);return Math.hypot(p[0]-bx,p[1]-bz)};return d(a)-d(b)});this.shooter=near[0]??this.shooter;
+      // A ball cut out is cleared: up the pitch and away from the man it was meant for.
+      const p=this.spline(this.shooter,hit-1.4),l=Math.hypot(bx-p[0],bz-p[1])||1,bad=q=>u[1]*q*.9+(u[1]*q*(bx-p[0])-u[0]*q*(bz-p[1]))/l-(q===own?.35:0);side=bad(1)<bad(-1)?1:-1}
     // He comes from his side of the ball's way, a little from in front.
     const way=[u[1]*side*.95-u[0]*(cut?.1:.32),-u[0]*side*.95-u[1]*(cut?.1:.32)],l=Math.hypot(...way);way[0]/=l;way[1]/=l;
     const K=cut?[bx,bz]:[bx-way[0]*3.4,bz-way[1]*3.4],end=cut?[bx+way[0]*4.2,bz+way[1]*4.2]:[bx,bz];
     for(const q of [K,end]){q[0]=clamp(q[0],2,103.5);q[1]=clamp(q[1],1.5,66.5)}
-    if(cut){const near=this.tracks.filter(t=>t.side===this.attack&&!t.keeper&&t.id!==s.source).sort((a,b)=>{const d=t=>{const p=this.spline(t,hit);return Math.hypot(p[0]-K[0],p[1]-K[1])};return d(a)-d(b)});this.shooter=near[0]??this.shooter}
     this.tackle={way,u,hit};this.start=V3(K[0],.11,K[1]);this.end=V3(end[0],.11,end[1]);this.release=hit;this.flight=1.35;this.arrive=hit+this.flight;this.meet=this.arrive;this.curl=0;this.rise=.1;this.plane=104;
     const kz=34+clamp((K[1]-34)*.12,-2.2,2.2);this.post=[103.4,kz];this.begin=cut?s.release-1.5:hit-3.7;
     this.moves=[...(cut?[{...s,to:K,land:hit,end:hit,receiver:null}]:[]),{begin:cut?hit:this.begin,release:hit,land:hit,end:this.arrive,from:K,to:end,source:this.shooter.id,receiver:null}];
