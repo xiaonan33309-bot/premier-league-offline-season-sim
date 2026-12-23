@@ -154,7 +154,7 @@ class Script{
     // Along the line rather than off the pitch.
     u[1]=clamp(u[1],(5-K[1])/12,(63-K[1])/12);const d=Math.hypot(...u);u=u.map(v=>v/d);const lat=[-u[1],u[0]],end=q=>{const z=K[1]+u[1]*12+lat[1]*q*4;return Math.max(0,5-z)+Math.max(0,z-63)};
     const side=end(1)!==end(-1)?end(1)<end(-1)?1:-1:noise(e.id*3.1,me.number??1)<.5?1:-1;
-    this.scene='skill';this.header=false;this.kind='carry';const kind=TRICKS[clip.trick]??TRICKS.stepover;this.skill={...kind,him_:kind.him,name:clip.trick,at:T0,K,u,lat,side,him};him.beaten=true;
+    this.scene='skill';this.header=false;this.kind='carry';const kind=TRICKS[e.trick]??TRICKS.stepover;this.skill={...kind,him_:kind.him,name:e.trick,at:T0,K,u,lat,side,him};him.beaten=true;
     this.start=V3(K[0]+u[0]*.6,.11,K[1]+u[1]*.6);this.end=V3(K[0]+u[0]*14,.11,K[1]+u[1]*14);this.begin=T0-2.5;this.release=T0+2.6;this.flight=.6;this.arrive=this.meet=this.release+.6;this.curl=this.rise=0;this.plane=104;this.post=[103.6,34+clamp((K[1]-34)*.1,-2,2)];
     this.moves=[{begin:this.begin,release:this.release,land:this.release,end:this.arrive,from:s.from,to:s.to,source:me.id,receiver:me.id}];
     const near=t=>{const q=this.spline(t,s.begin);return Math.hypot(q[0]-K[0]-u[0]*6,q[1]-K[1]-u[1]*6)},rest=this.tracks.filter(t=>!t.keeper&&t!==me&&t!==him).sort((a,b)=>near(a)-near(b)),part=new Set([me,him,this.keeper]);
