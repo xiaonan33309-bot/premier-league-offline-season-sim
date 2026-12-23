@@ -766,6 +766,8 @@ struct MatchEvent: Codable, Identifiable {
     var expectedGoals: Double?
     /// Metres from the winner's own goal line (tackles and interceptions only).
     var ownX: Int?
+    /// The skill that beat the man (take-ons only): stepover, roulette, elastico or rainbow.
+    var trick: String?
     var stamp: String { added > 0 ? "\(minute)+\(added)′" : "\(minute)′" }
 }
 struct LiveGame: Codable {

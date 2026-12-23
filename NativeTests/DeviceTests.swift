@@ -799,6 +799,12 @@ final class DeviceTests:XCTestCase {
         XCTAssertNil(FilmClip(event:won("tackle",18),recent:[move("striker","winger",7)],kits:kits,build:true))
         XCTAssertNotNil(FilmClip(event:won("intercept",6),recent:[move("striker","back",15)],kits:kits,build:true))
         XCTAssertNil(FilmClip(event:won("intercept",6),recent:[move("striker","back",40)],kits:kits,build:true))
+        // A skill is filmed only while the same man keeps the ball.
+        var skill=MatchEvent(id:2,side:0,time:300,half:1,minute:6,added:0,kind:"carry",a:"winger",b:"back",move:"takeOn")
+        XCTAssertNil(FilmClip(event:skill,recent:[move("winger","winger",7)],kits:kits,build:true))
+        skill.trick="roulette"
+        XCTAssertNotNil(FilmClip(event:skill,recent:[move("winger","winger",7)],kits:kits,build:true))
+        XCTAssertNil(FilmClip(event:skill,recent:[move("winger","striker",7)],kits:kits,build:true))
     }
     func testInjuryAndImmediateReplacementShareOneGraphicAndKeepBothLogEntries() {
         let kickoff = MatchEvent(id:0,side:0,time:0,half:1,minute:1,added:0,kind:"kickoff",a:"a",b:nil)

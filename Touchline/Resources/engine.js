@@ -1000,6 +1000,22 @@ function skillZ(p,key){
   const r=p?.ratings,v=r?.attrs?.[key];if(!Number.isFinite(v))return 0;
   const m=skillNorms?.[r.group]?.[key]??65;return clamp((v-m)/11,-3,3);
 }
+// How a dribbler went past his man: a name for the commentary and the film. It is settled after the
+// run has succeeded and from the event itself, without random(s), so no result depends on it.
+// Skill, flair and the place decide: most players just run past, the rainbow flick is for the few.
+function trickOf(s,p,o,gap){
+  const flair=personaOf(p).flair,feet=(skillZ(p,'dribbling')+skillZ(p,'technique'))/2;
+  const gift=.6*feet+.2*skillZ(p,'agility')+.4*flair-({DF:.8,MF:.2}[p.role]??0);
+  let h=2166136261;for(const c of `${p.id}|${s.events.length}|${s.play}`)h=Math.imul(h^c.charCodeAt(0),16777619);
+  const next=()=>{h=Math.imul(h^h>>>15,2246822507);h=Math.imul(h^h>>>13,3266489909);h^=h>>>16;return (h>>>0)/4294967296};
+  if(next()>=clamp(1/(1+Math.exp(1.9-1.3*gift)),.02,.75))return null;
+  const wide=Math.abs(o.y-34)>17,close=gap<2.2;
+  const kinds={stepover:wide?1.5:1,roulette:.7*Math.exp(.4*feet)*(close?1.5:.7)*(wide?.7:1),
+    elastico:feet>0?.35*Math.exp(.5*gift):0,rainbow:gift>.9&&flair>0&&o.x>52?.1*Math.exp(.5*gift)*(wide?1.6:.8):0};
+  let left=next()*Object.values(kinds).reduce((a,b)=>a+b,0);
+  for(const kind in kinds)if((left-=kinds[kind])<0)return kind;
+  return 'stepover';
+}
 // Team tactics: route (-1 patient build-up with through balls, +1 direct long balls
 // on the counter) and delivery (-1 low crosses and cut-backs, +1 high crosses).
 function passTypePreference(type,I,T,holder,receiver,counter){
@@ -2103,7 +2119,8 @@ function action(s){
     else {
       // b: the defender he leaves behind, when the run carries him past.
       const past=DM&&contested&&!near.keeper&&(dir?near.x-target.x:target.x-near.x)>=1;
-      addEvent(s,'carry',side,last,past?near.id:null);if(contested)s.events.at(-1).move='takeOn'}
+      addEvent(s,'carry',side,last,past?near.id:null);if(contested)s.events.at(-1).move='takeOn';
+      const trick=past?trickOf(s,holder,o,dist(near,ball)):null;if(trick)s.events.at(-1).trick=trick}
     travel=dt;
   }else{netRecord(s,side,'pass',o);
     const pressure=s.rulesVersion===2?clamp(1-dist(near,ball)/9,0,1):0;

@@ -35,6 +35,25 @@ class Runs:
                 w=np.exp(-(((ph-x+np.pi)%(2*np.pi)-np.pi)/.16)**2/2);out[i]+=(q*np.where((q*ref).sum(-1,keepdims=True)<0,-1,1)*w[:,None,None]).sum(0);sway[i]+=(s*w).sum();W+=w.sum()
             out[i]/=np.linalg.norm(out[i],axis=1,keepdims=True);sway[i]/=W
         return out,round_(sway-sway.mean(),2)
+    def arms(self,a,late=None):
+        """How the arms of a man filmed at a run go over one stride, collar bone to hand, as turns against the bone before.
+        Where his legs are hidden, `late` is the moment of the stride at which his arms reach furthest ahead and back."""
+        P,Q=self.fk(a);t=np.arange(len(a))/30;f=self.qr(self.qm(Q['Spine2'],self.inv(np.broadcast_to(self.Q0['Spine2'][0],(len(a),4)))),[0,0,1.]);f[:,1]=0;f/=np.linalg.norm(f,axis=1)[:,None]
+        ahead=lambda p,c:((P[c]-P[p])*f).sum(1);hands=ahead('RightArm','RightHand')-ahead('LeftArm','LeftHand');fit=lambda w,f:np.linalg.lstsq(waves(2*np.pi*f*t,1),w,rcond=None)
+        F=min(np.linspace(.35,2.2,186),key=lambda f:fit(hands,f)[1][0]);c=fit(hands,F)[0];mine=np.arctan2(c[2],c[1])
+        if late is None:l=fit(ahead('LeftUpLeg','LeftLeg')-ahead('RightUpLeg','RightLeg'),F)[0];late=(mine-np.arctan2(l[2],l[1])+np.pi)%(2*np.pi)-np.pi
+        ph=2*np.pi*F*t-mine+late;print('arms: strides a second',F.round(2),'late',np.degrees(late).round(),'strides seen',(t[-1]*F).round(2));out={}
+        for part in('Shoulder','Arm','ForeArm','Hand'):
+            i,j=(3+4*self.B.index(s+part) for s in('Left','Right'));flip=np.array([1,-1,-1,1]);q=np.concatenate([a[:,i:i+4],a[:,j:j+4]*flip]);p=np.concatenate([ph,ph+np.pi]);q=q*np.where(q@q[0]<0,-1,1)[:,None]
+            r=np.zeros((N,4))
+            for k,x in enumerate(X):w=np.exp(-(((p-x+np.pi)%(2*np.pi)-np.pi)/.17)**2/2);r[k]=(q*w[:,None]).sum(0)/w.sum()
+            r=np.stack([smooth(r[:,c],5) for c in range(4)],1);r/=np.linalg.norm(r,axis=1)[:,None];out['Left'+part]=r;out['Right'+part]=np.roll(r,-(N//2),0)*flip
+        return out,late
+    def swing(self,a,v):
+        """Puts the filmed arms on a stride at v m/s: those of a steady run up to about 5, those of a sprint from 8."""
+        k=np.clip((v-4.6)/3.2,0,1);size=np.interp(v,[2.4,3.4,4.9],[.55,.75,1.])
+        for b,j in self.jog.items():
+            s=self.sprint[b];s=s*np.where((s*j).sum(1)<0,-1,1)[:,None];q=j*(1-k)+s*k;q/=np.linalg.norm(q,axis=1)[:,None];m=q.mean(0);m/=np.linalg.norm(m);q=m*(1-size)+q*size;i=3+4*self.B.index(b);a[:,i:i+4]=q/np.linalg.norm(q,axis=1)[:,None]
     def at(self,v,stride,keep=0.,walk=False):
         """The stride at v m/s. `keep`: how much of the man's own way of moving arms and legs stays. Walking, one foot is always down."""
         fk,qm,inv,B,F=self.fk,self.qm,self.inv,self.B,self.F['walk'] if walk else self.F;small=min(1,v/F['speed'][0])**.5;q,sway=stride;T={k:smooth([np.interp(v,F['speed'],[c[i] for c in F['aim'][k]]) for i in range(12)],h) for k,h in dict(th=3,kn=4,ua=2,el=2,lean=0).items()}
@@ -59,6 +78,7 @@ class Runs:
             for bone,kid,want in((s+'UpLeg',s+'Leg',r('th')),(s+'Leg',s+'Foot',r('th')-r('kn')),(s+'Arm',s+'ForeArm',r('ua'))):put(bone,about(X_,-(want-now(bone,kid))*(1-keep)))
             # The elbow opens and shuts about its own hinge.
             P,_=fk(a);u=P[s+'ForeArm']-P[s+'Arm'];f=P[s+'Hand']-P[s+'ForeArm'];ax=np.cross(u,f);sn=np.linalg.norm(ax,axis=1);put(s+'ForeArm',about(ax/sn[:,None],(r('el')-np.degrees(np.arctan2(sn,(u*f).sum(1))))*(1-keep)))
+        if not walk and hasattr(self,'jog'):self.swing(a,v)
         # When each foot carries him: from where it goes back over the grass as fast as he comes on.
         rate=np.interp(v,F['speed'],F['rate'])*small;hold=.62/rate if walk else np.interp(v,[2.5,3.5,5,7.5,9],[.25,.205,.16,.115,.1]);m=int(round(hold*rate*N));P,Q=fk(a);z=P['LeftFoot'][:,2]-P['Hips'][:,2];y=P['LeftFoot'][:,1]
         go=lambda j:(j+np.arange(m+1))%N;a0=min(range(N),key=lambda j:np.abs(z[go(j)]-z[go(j)].mean()+v*hold*(np.arange(m+1)/m-.5)).mean()+max(0,y[go(j)].mean()-y.min()-.06));on=np.zeros((N,2),bool);on[go(a0),0]=True;on[(go(a0)+N//2)%N,1]=True

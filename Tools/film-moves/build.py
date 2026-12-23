@@ -147,6 +147,8 @@ def warp(a,src):return np.array([part(a,f) for f in src])
 def tidy(a,s=.07):
     # Some part of him is always on the grass.
     a=a.copy();a[:,1]-=g(lowest(fk(a)[0]),s);return a
+# In the filmed high dive: the picture (30 a second) in which he leaves the ground, and that in which his knee is back on it.
+HIGH=(24,34)
 def saves(name,begin,push,catch):
     # A keeper in training, taken from video: step, push-off, stretch, the catch on the ground, rolling on with the ball
     # and up on one knee. He plays it at half pace for a match, so the way to the ball is quicker here.
@@ -172,17 +174,45 @@ if 'save 2' in C:
     # Another one, beaten at full stretch with one hand. Once he rolls over, the video hides his arms and legs: from there on he gets up as in the first.
     a,b=tidy(C['save 2']),tidy(C['save']);i,j,n=34,52,12;b=b.copy();b[:,[0,2]]+=a[i+n//2,[0,2]]-b[j+n//2,[0,2]]
     C['save 2']=np.concatenate([a[:i],[mix(a[i+k],b[j+k],(1-np.cos(np.pi*(k+1)/(n+1)))/2) for k in range(n)],b[j+n:]]);C['dive low 2'],C['dive high 2']=saves('save 2',3,15,29)
-if 'dive low 2' not in C:C['dive low 2'],C['dive high 2']=C['dive low'],C['dive high']
+def square(a,t):
+    # Turned so that he faces the pitch at moment t and travels along his goal line, to his left.
+    _,Q=fk(a);f=qr(qm(Q['Spine2'],np.broadcast_to(inv(Q0['Spine2'][0]),Q['Spine2'].shape)),[0,0,1.])[t:t+6].mean(0);y=-np.arctan2(f[0],f[2]);u=np.broadcast_to([0,np.sin(y/2),0,np.cos(y/2)],(len(a),4))
+    a=a.copy();a[:,3:7]=qm(u,a[:,3:7]);a[:,2]=0;return a
+def leap(name,push,land,peak=.24,quick=1.12,end=96):
+    # A real leap after a high ball, taken from video: crouch, push-off from the near foot, both hands up to it, down over
+    # knee, hip and forearm, legs thrown up behind, up again. The video does not say how high he is; falling does.
+    a=square(tidy(C[name][:end]),max(0,push-12));n=len(a);t=np.arange(n);u=np.clip((t-push)/(land-push),0,1);a[:,1]+=g(4*peak*u*(1-u),.02);begin=push-9
+    src=[float(begin)]
+    air=(land-push)/30/(8*peak/9.81)**.5
+    while src[-1]<n-2:src.append(src[-1]+(air if push<=src[-1]<land else quick+.5*min(1,max(0,(src[-1]-land-8)/14))))
+    a=warp(a,src);a[:,0]-=a[0,0]
+    if 'stance' in C:
+        s=tidy(C['stance'])[0]
+        for i in range(6):k=i/6;k=k*k*(3-2*k);b=mix(s,a[i],k);b[[0,2]]=a[i][[0,2]];a[i]=b
+    # Seconds from the start to push-off, to full stretch and to the ground again.
+    P,_=fk(a);at=lambda f:int(np.searchsorted(src,f));o=at(push);l=at(land);far=np.maximum(P['LeftHand'][o:l],P['RightHand'][o:l])@np.array([.7,.7,0]);return a,[round(o/30,3),round((o+int(far.argmax()))/30,3),round(l/30,3)]
+flight=None
+if 'high' in C:C['dive high'],flight=leap('high',*HIGH);C.pop('dive high 2',None);print('high dive',flight)
+if 'dive low 2' not in C:C['dive low 2']=C['dive low']
 if 'leg' in C:C['dive star']=spread()
-def knees():
+def knees(joy=None):
     # A goal: down on both knees out of the sprint, sliding on over the grass, then up from the heels with a roar, arms
     # thrown wide and head back, as a player did it on video.
     a=tidy(C['roar']);_,Q=fk(a);f=qr(qm(Q['Hips'][0],inv(Q0['Hips'][0])),[0,0,1.]);y=-np.arctan2(f[0],f[2]);u=np.array([0,np.sin(y/2),0,np.cos(y/2)])
     a[:,:3]=qr(np.broadcast_to(u,(len(a),4)),a[:,:3]);a[:,3:7]=qm(np.broadcast_to(u,(len(a),4)),a[:,3:7]);a[:,[0,2]]-=a[0,[0,2]];a[:,[0,2]]*=.6
     # He stays there, swaying, as long as the picture lasts.
     n=len(a)-2;a=np.concatenate([a[:n],warp(a,n-1-9*(1-np.cos(np.arange(1,111)/55*np.pi*2)))])
+    # Then head, chest and arms go on as those of a man who has just won, filmed from the waist up.
+    if joy:
+        up=[b for b in B if b not in('Hips','Spine') and 'Leg' not in b and 'Foot' not in b];o=C[joy];m=int(2.0*30);w=11
+        for i in range(m,len(a)):
+            k=min(1,(i-m)/w);k=k*k*(3-2*k);j=min(len(o)-1,i-m);r=mix(a[i],o[j],k)
+            for b in up:c=3+4*B.index(b);a[i,c:c+4]=r[c:c+4]
+        a=a[:m+len(o)]
     t=np.arange(len(a))/30;v,b=6.2,6.4;s=np.minimum(t,v/b);a[:,2]+=v*s-b*s*s/2;return a
-if 'roar' in C:C['knees']=knees()
+if 'roar' in C:
+    C['knees']=knees('fists down' if 'fists down' in C else None)
+    if 'fists up' in C:C['knees 2']=knees('fists up')
 def slide():
     # A sliding tackle out of real pieces: the last stride of a run, down on the hip with one leg
     # out in front (a man coming out of a roll passes through exactly that), then up and running again.
@@ -294,9 +324,9 @@ if __name__=='__main__':
     trim={'141_33':(0,6),'143_39':(0,5),'143_40':(0,5),'139_02':(1,6),'140_01':(.8,5.6),'140_02':(1.1,5.8),'m-cheer-05':(.2,6.3),'m-cheer-04':(.2,5),'f-cheer-02':(.4,15),'WideLegs_SR':(4,14),'Crouched_SR':(4,12),
           'Rushed_FR':(3.3,20),'Rushed_BR':(3.3,16),'Rushed_SR':(2,16),'OnToesCrouched_FR':(3.3,12),'OnToesCrouched_BR':(3.3,16),'OnToesCrouched_SR':(3.3,18),'OnToesCrouched_ID':(0,3),'Neutral_SR':(3.3,12),'Neutral_FW':(4,22),'Neutral_FR':(4,24),'Neutral_BR':(4,18),'Neutral_SW':(4,16),'Neutral_TR1':(4,44),'Neutral_ID':(1,13),'WideLegs_ID':(1,10),'124_06':(1.6,5.3),'18_05':(.4,3.6),'19_05':(.4,3.6)}
     # Moves over the ground: the body has no clear front there, so the way he travels is his heading.
-    roll=['slide','knees','128_11','127_23'];ups=('140_01','140_02')
+    roll=['slide','knees','knees 2','128_11','127_23'];ups=('140_01','140_02')
     # Joy after a goal: whole captured cheers.
-    cheers=['knees','m-cheer-05','m-cheer-04','f-cheer-02']
+    cheers=['knees','knees 2','m-cheer-05','m-cheer-04','f-cheer-02']
     rows=[];index=[]
     for n in [x for x in loco+act+cheers+idle if x in C]:
         a=C[n].copy()
@@ -338,7 +368,9 @@ if __name__=='__main__':
         index.append([n,sum(map(len,rows)),len(a),kind]);rows.append(np.concatenate([np.stack([rx-rx[0],rz-rz[0],h],1),loc(a[:,:3]),loc(P['LeftFoot']),loc(P['RightFoot']),q[:,[i for i in range(len(B)*4) if i%4<3]],loc(P['LeftHand']),loc(P['RightHand']),tread(P,Q)],1))
     # Walking and running straight on: whole strides at a few speeds, from three men, all beginning at the same moment of the stride.
     import run
-    U=run.Runs(globals());stroll=[.7,1.1,1.5,2.];speeds=stroll+[2.4,3.4,4.9,6.4,7.8,9.2];rates=[];men=[(['09_01','09_02','09_03','09_06'],0.,['08_05','07_12']),(['128_02','128_03'],.3,['35_01','35_02']),(['16_35','35_17','35_19'],.3,['16_47','16_15'])]
+    U=run.Runs(globals())
+    if 'run arms' in C:U.jog,late=U.arms(C['run arms']);U.sprint,_=U.arms(C['sprint arms'],late)
+    stroll=[.7,1.1,1.5,2.];speeds=stroll+[2.4,3.4,4.9,6.4,7.8,9.2];rates=[];men=[(['09_01','09_02','09_03','09_06'],0.,['08_05','07_12']),(['128_02','128_03'],.3,['35_01','35_02']),(['16_35','35_17','35_19'],.3,['16_47','16_15'])]
     for m,(names,keep,walks) in enumerate(men):
         S=U.stride([C[n] for n in names]);W=U.stride([C[n] for n in walks])
         for v in speeds:
@@ -377,5 +409,5 @@ if __name__=='__main__':
     print('getup',best);apex={n:int(starts[n][0]+C[n][:,1].argmax()) for n in('16_03','13_39','127_21')};apex['124_06']=int(starts['124_06'][0]+C['124_06'][48:159,1].argmax())
     M=np.concatenate(rows);print(M.shape,np.abs(M).max(0)[:12].round(2))
     scale=np.array([1000]*2+[2000]+[4000]*9+[32767]*(len(B)*3)+[4000]*6+[1]*2);Z=np.clip(np.round(M*scale),-32767,32767).astype('<i2')
-    head=json.dumps({'bones':B,'fps':30,'width':M.shape[1],'clips':index,'kicks':kicks,'getup':best[2:],'apex':apex,'pair':pair,'moves':{n:list(starts[n]) for n in('dive low','dive low 2','slide','128_11','127_23','18_05','19_05','block',*cheers)},'run':{'speeds':speeds,'walks':len(stroll),'rates':rates,'men':len(men),'from':starts[f'run 0 {speeds[0]}'][0],'length':run.N},'dives':[starts['dive low'][0],starts['dive high'][0],starts['dive star'][0],starts['dive low 2'][0],starts['dive high 2'][0]]}).encode();head+=b' '*((4-len(head)%4)%4)
+    head=json.dumps({'bones':B,'fps':30,'width':M.shape[1],'clips':index,'kicks':kicks,'getup':best[2:],'apex':apex,'pair':pair,'moves':{n:list(starts[n]) for n in('dive low','dive low 2','slide','128_11','127_23','18_05','19_05','block','dive high',*cheers) if n in starts},'run':{'speeds':speeds,'walks':len(stroll),'rates':rates,'men':len(men),'from':starts[f'run 0 {speeds[0]}'][0],'length':run.N},'dives':[starts['dive low'][0],starts['dive high'][0],starts['dive star'][0],starts['dive low 2'][0],starts['dive high'][0]],'flight':flight}).encode();head+=b' '*((4-len(head)%4)%4)
     open(sys.argv[2],'wb').write(np.uint32(len(head)).tobytes()+head+Z.tobytes());print(len(Z.tobytes())/1e6,'MB')

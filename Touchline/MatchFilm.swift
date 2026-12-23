@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-/// One shot to be shown as a film: the event and the last few movements that led to it.
+/// One shot, won ball or skill to be shown as a film: the event and the last few movements that led to it.
 struct FilmClip: Encodable, Identifiable {
     let event: MatchEvent
     let moves: [Movement]
@@ -12,13 +12,16 @@ struct FilmClip: Encodable, Identifiable {
 
     /// Nil unless the movement of the shot itself is among `recent` (oldest first).
     init?(event: MatchEvent, recent: [Movement], kits: [String], build: Bool) {
-        guard ["goal","ownGoal","save","miss","tackle","intercept"].contains(event.kind), kits.count == 2, event.a != nil,
+        guard ["goal","ownGoal","save","miss","tackle","intercept"].contains(event.kind) || (event.kind == "carry" && event.trick != nil && event.b != nil),
+              kits.count == 2, event.a != nil,
               // An own goal is nobody's shot: the ball simply ends in the net.
               let last = recent.lastIndex(where: {
                   switch event.kind {
                   case "ownGoal": return min($0.ballTo.x, 105-$0.ballTo.x) < 2
                   // The ball was with the man who lost it and ended with the one who won it.
                   case "tackle", "intercept": return $0.sourceID == event.b && $0.receiverID == event.a
+                  // He keeps the ball all the way.
+                  case "carry": return $0.sourceID == event.a && $0.receiverID == event.a
                   default: return $0.sourceID == event.a
                   }
               }) else { return nil }

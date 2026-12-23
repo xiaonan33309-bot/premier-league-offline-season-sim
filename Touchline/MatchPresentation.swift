@@ -96,6 +96,7 @@ struct MatchPresentation: View {
     @State private var goal: MatchEvent?
     /// Match second of the last tackle shown as a film.
     @State private var tackled: Int?
+    @State private var dribbled: Int?
     var body: some View {
         VStack(spacing: 0) {
             PitchView(game:game,rate:game.speed ?? 1).modifier(FilmOverlay(stage:film))
@@ -134,6 +135,9 @@ struct MatchPresentation: View {
         }else if speed<=4,let won=fresh.first(where:{PitchCue($0) == .tackle}),!(0..<360).contains(won.time-(tackled ?? -360)) {
             // Good defending has its film too, now and then: not every tackle stops the eye.
             if film.show(won,kits:game.teams.map(\.kit),build:true,small:true) {tackled=won.time}
+        }else if speed<=4,let skill=fresh.first(where:{$0.trick != nil && ($0.trick == "rainbow" || !(0..<540).contains($0.time-(dribbled ?? -540)))}) {
+            // A skill now and then; the rare rainbow flick always.
+            if film.show(skill,kits:game.teams.map(\.kit),build:true,small:true) {dribbled=skill.time}
         }
     }
 }
