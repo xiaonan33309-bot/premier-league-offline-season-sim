@@ -1,13 +1,10 @@
-name: App Store release 1.1.0
+name: App Store release
 
-# Waits for build 1.1.0 (4) to finish processing, gives it to the TestFlight groups,
-# sets the price (USD 2.00) and worldwide availability, attaches the build to App Store
-# version 1.1.0 and submits it for review. Runs when this file is pushed.
+# Manual. Waits for the build to finish processing, gives it to the TestFlight groups,
+# creates the App Store version with the texts of docs/appstore/metadata.json and submits
+# it for review. Price and territories stay as they are in App Store Connect.
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-s2qfs4]
-    paths: [.github/workflows/asc-release.yml]
 
 permissions:
   contents: read
@@ -29,7 +26,7 @@ jobs:
           pip install -q pyjwt cryptography requests
           python3 -u - <<'PY'
           import os, time, json, jwt, requests
-          APP, VERSION, BUILD, PRICE = "6847717608", "1.1.0", "4", ("2.00", "2.0", "1.99")
+          APP, VERSION, BUILD = "6847717608", "1.2.0", "5"
           A = "https://api.appstoreconnect.apple.com"
           def H():
               now = int(time.time())
@@ -44,6 +41,9 @@ jobs:
                   return None
               return r.json() if r.text else {}
           get = lambda p, **q: call("GET", p, **q)
+
+          meta = json.load(open("docs/appstore/metadata.json"))
+          pick = lambda l: meta.get(l.split("-")[0], meta["en"])
 
           # 1. Build processed
           build = None
@@ -68,46 +68,11 @@ jobs:
               call("POST", f"/v1/betaGroups/{g['id']}/relationships/builds", {"data": [{"type": "builds", "id": bid}]}, ok_fail=True)
               external = external or not a.get("isInternalGroup")
           for loc in get(f"/v1/builds/{bid}/betaBuildLocalizations")["data"] or []:
-              call("PATCH", f"/v1/betaBuildLocalizations/{loc['id']}", {"data": {"type": "betaBuildLocalizations", "id": loc["id"], "attributes": {"whatsNew": "Now in French, German, Spanish, Italian and Portuguese. Players added from club season pages now make the match squad."}}}, ok_fail=True)
+              call("PATCH", f"/v1/betaBuildLocalizations/{loc['id']}", {"data": {"type": "betaBuildLocalizations", "id": loc["id"], "attributes": {"whatsNew": pick(loc["attributes"]["locale"])["whatsNew"]}}}, ok_fail=True)
           if external:
               call("POST", "/v1/betaAppReviewSubmissions", {"data": {"type": "betaAppReviewSubmissions", "relationships": {"build": {"data": {"type": "builds", "id": bid}}}}}, ok_fail=True)
 
-          # 3. Price: USD 2.00 (or the nearest 1.99 point) from now on.
-          points = []
-          url = f"/v1/apps/{APP}/appPricePoints"
-          q = {"filter[territory]": "USA", "limit": 200}
-          while url:
-              r = call("GET", url, **q); points += r["data"]
-              nxt = r.get("links", {}).get("next"); url = nxt.replace(A, "") if nxt else None; q = {}
-          near = sorted({p["attributes"]["customerPrice"] for p in points if 1.5 <= float(p["attributes"]["customerPrice"]) <= 2.5}, key=float)
-          print("USD price points near 2:", near)
-          point = next((p for want in PRICE for p in points if p["attributes"]["customerPrice"] == want), None)
-          print("chosen price", point["attributes"]["customerPrice"])
-          call("POST", "/v1/appPriceSchedules", {
-              "data": {"type": "appPriceSchedules", "relationships": {
-                  "app": {"data": {"type": "apps", "id": APP}},
-                  "baseTerritory": {"data": {"type": "territories", "id": "USA"}},
-                  "manualPrices": {"data": [{"type": "appPrices", "id": "${p0}"}]}}},
-              "included": [{"type": "appPrices", "id": "${p0}", "attributes": {"startDate": None},
-                            "relationships": {"appPricePoint": {"data": {"type": "appPricePoints", "id": point["id"]}}}}]})
-
-          # 4. Availability: every territory.
-          av = get(f"/v1/apps/{APP}/appAvailabilityV2")["data"]
-          print("available in new territories:", av["attributes"].get("availableInNewTerritories"))
-          if not av["attributes"].get("availableInNewTerritories"):
-              print("note: availableInNewTerritories is false; it can only be changed in App Store Connect")
-          terr, url, q = [], f"/v2/appAvailabilities/{av['id']}/territoryAvailabilities", {"limit": 200, "include": "territory"}
-          while url:
-              r = call("GET", url, **q); terr += r["data"]
-              nxt = r.get("links", {}).get("next"); url = nxt.replace(A, "") if nxt else None; q = {}
-          off = [t for t in terr if not t["attributes"]["available"]]
-          print(len(terr), "territories,", len(off), "not available")
-          for t in off:
-              tid = t["relationships"]["territory"]["data"]["id"]
-              r = call("PATCH", f"/v1/territoryAvailabilities/{t['id']}", {"data": {"type": "territoryAvailabilities", "id": t["id"], "attributes": {"available": True}}}, ok_fail=True)
-              print("territory", tid, "now available" if r else "could not be opened")
-
-          # 5. App Store version 1.0.1 with the build and release notes.
+          # 3. App Store version with the build and release notes.
           versions = get(f"/v1/apps/{APP}/appStoreVersions", **{"filter[platform]": "IOS", "limit": 10})["data"]
           for v in versions: print("version", v["attributes"]["versionString"], v["attributes"]["appStoreState"])
           ver = next((v for v in versions if v["attributes"]["versionString"] == VERSION), None)
@@ -121,16 +86,8 @@ jobs:
                              "relationships": {"app": {"data": {"type": "apps", "id": APP}}}}})["data"]
           vid = ver["id"]
           call("PATCH", f"/v1/appStoreVersions/{vid}/relationships/build", {"data": {"type": "builds", "id": bid}})
-          notes = {"en": "Now in French, German, Spanish, Italian and Portuguese.\nPlayers added from the club season pages (such as Robert Sánchez) now make the match squad. Squads updated.",
-                   "zh": "新增法语、德语、西班牙语、意大利语和葡萄牙语，按手机语言自动切换。\n修复：从俱乐部赛季页面补充的球员（如罗伯特·桑切斯）现在会进入比赛名单。更新了球员名单。",
-                   "ja": "フランス語、ドイツ語、スペイン語、イタリア語、ポルトガル語に対応しました。\nクラブのシーズンページから追加された選手（ロベルト・サンチェスなど）が試合メンバーに入るようになりました。選手名簿を更新しました。",
-                   "fr": "Désormais en français, allemand, espagnol, italien et portugais.\nLes joueurs ajoutés depuis les pages de saison des clubs (comme Robert Sánchez) figurent maintenant dans le groupe du match. Effectifs mis à jour.",
-                   "de": "Jetzt auf Deutsch, Französisch, Spanisch, Italienisch und Portugiesisch.\nSpieler aus den Saisonseiten der Klubs (etwa Robert Sánchez) stehen jetzt im Spieltagskader. Kader aktualisiert.",
-                   "es": "Ahora en español, francés, alemán, italiano y portugués.\nLos jugadores añadidos desde las páginas de temporada de los clubes (como Robert Sánchez) ya entran en la convocatoria. Plantillas actualizadas.",
-                   "it": "Ora in italiano, francese, tedesco, spagnolo e portoghese.\nI giocatori aggiunti dalle pagine stagionali dei club (come Robert Sánchez) ora entrano nei convocati. Rose aggiornate.",
-                   "pt": "Agora em português, francês, alemão, espanhol e italiano.\nJogadores adicionados pelas páginas de temporada dos clubes (como Robert Sánchez) agora entram na lista do jogo. Elencos atualizados."}
           # New store localizations, one per country language.
-          wanted = ["fr-FR", "fr-CA", "de-DE", "es-ES", "es-MX", "it", "pt-BR", "pt-PT"]
+          wanted = ["fr-FR", "fr-CA", "de-DE", "es-ES", "es-MX", "it", "pt-BR", "pt-PT", "ko"]
           vlocs = get(f"/v1/appStoreVersions/{vid}/appStoreVersionLocalizations")["data"]
           have = {l["attributes"]["locale"] for l in vlocs}
           base = next((l["attributes"] for l in vlocs if l["attributes"]["locale"].startswith("en")), vlocs[0]["attributes"])
@@ -142,13 +99,11 @@ jobs:
                            "relationships": {"appStoreVersion": {"data": {"type": "appStoreVersions", "id": vid}}}}}, ok_fail=True)
                   print("version localization", loc, "created" if r else "failed")
           for loc in get(f"/v1/appStoreVersions/{vid}/appStoreVersionLocalizations")["data"]:
-              l = loc["attributes"]["locale"]; text = notes.get(l.split("-")[0], notes["en"])
+              l = loc["attributes"]["locale"]; text = pick(l)["whatsNew"]
               call("PATCH", f"/v1/appStoreVersionLocalizations/{loc['id']}", {"data": {"type": "appStoreVersionLocalizations", "id": loc["id"], "attributes": {"whatsNew": text}}}, ok_fail=True)
               print("whatsNew", l)
 
-          # 5b. Store name, subtitle, description, keywords and promotional text.
-          meta = json.load(open("docs/appstore/metadata.json"))
-          pick = lambda l: meta.get(l.split("-")[0], meta["en"])
+          # 4. Store name, subtitle, description, keywords and promotional text.
           for loc in get(f"/v1/appStoreVersions/{vid}/appStoreVersionLocalizations")["data"]:
               l, a = loc["attributes"]["locale"], loc["attributes"]
               print("BEFORE", l, json.dumps({k: a.get(k) for k in ("description", "keywords", "promotionalText")}, ensure_ascii=False))
@@ -185,7 +140,7 @@ jobs:
           else:
               print("no editable appInfo; name and subtitle unchanged")
 
-          # 6. Submit for App Store review.
+          # 5. Submit for App Store review.
           open_subs = get("/v1/reviewSubmissions", **{"filter[app]": APP, "filter[state]": "READY_FOR_REVIEW", "limit": 5})["data"]
           sub = open_subs[0] if open_subs else call("POST", "/v1/reviewSubmissions", {"data": {"type": "reviewSubmissions", "attributes": {"platform": "IOS"},
                     "relationships": {"app": {"data": {"type": "apps", "id": APP}}}}})["data"]
