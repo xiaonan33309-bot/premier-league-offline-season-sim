@@ -239,7 +239,9 @@ class Script{
         }else if(t===mate){
           // He shows for the ball on the run, checks to it as it comes and takes it on up the pitch.
           if(state==='pass')steer(m,to,5.4,7);else if(state==='kept'){const x=lerp(m.p[1],m.p[1]>34?62:6,.2);steer(m,keep([m.p[0]-5,x]),4.4,4)}else steer(m,spot,6.2);
-        }else{const s=Math.sign((h.p[0]-ball[0])*-g[1]+(h.p[1]-ball[1])*g[0])||1,deep=state==='kept'||state==='pass'?7:4.5;steer(m,keep([ball[0]+g[0]*deep+g[1]*s*3.2,ball[1]+g[1]*deep-g[0]*s*3.2]),5.6)}
+        }else{
+          // The third one leaves the receiver room: behind him towards the own goal, on the far side from the winner.
+          const b=state==='kept'?ball:spot,k=toward(b,goal),s=Math.sign((b[0]-w.p[0])*-k[1]+(b[1]-w.p[1])*k[0])||1;steer(m,keep([b[0]+k[0]*8-k[1]*s*4,b[1]+k[1]*8+k[0]*s*4]),5.8)}
       }
       // Nobody runs into anybody, and nobody stands in the way of the pass.
       for(const m of men)for(const q of men){if(m===q||i<m.from||m.t===W&&q.t===C)continue;const x=m.p[0]-q.p[0],z=m.p[1]-q.p[1],d=Math.hypot(x,z)||.01;const duel=i<q.from,room=duel?2.9:1.7,k=(room-d)*(duel?22:9)*D;if(d<room){m.v[0]+=x/d*k;m.v[1]+=z/d*k}}
