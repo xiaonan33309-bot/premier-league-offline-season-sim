@@ -86,9 +86,10 @@ def spline(keys,T):
 # upper leg last; the slide rolls him towards his chest and the knees come up under him.
 #        hips            tilt lean twist | near thigh,shin | near upper arm, forearm | far thigh, shin | far upper arm, forearm
 S0=[0,.8,-.05, 0,38,0, .42,-.72,.55, .12,-.9,-.42, .55,-.72,.35, .25,-.35,.9, -.42,-.72,.55, -.12,-.9,-.42, -.55,-.72,.35, -.25,-.35,.9]
-S1=[.25,.75,0, 20,36,5, .5,-.55,.67, -.02,-.95,-.32, .72,-.6,.35, .5,-.1,.86, -.66,-.68,.32, -.62,-.76,-.2, -.62,-.3,.62, -.2,.35,.9]
+# The near foot steps out towards the ball, and both hands start for it together, across the front of the chest.
+S1=[.25,.75,.03, 18,36,8, .5,-.55,.67, -.02,-.95,-.32, .55,-.62,.55, .62,-.05,.78, -.66,-.68,.32, -.62,-.76,-.2, -.22,-.72,.66, .42,-.12,.9]
 high=[(0,S0),(.18,S1),
- (.36,[.8,.92,.04, 44,22,6, -.18,-.96,.2, -.52,-.85,-.05, .8,.2,.56, .8,.42,.42, -.55,-.76,.34, -.8,-.6,-.1, .3,.42,.86, .72,.5,.48]),
+ (.36,[.8,.92,.04, 44,22,6, -.18,-.96,.2, -.52,-.85,-.05, .8,.2,.56, .8,.42,.42, -.55,-.76,.34, -.8,-.6,-.1, .32,.12,.94, .74,.36,.56]),
  (.52,[1.32,1.03,.04, 65,13,4, -.62,-.76,.18, -.84,-.5,-.2, .86,.36,.36, .89,.42,.18, -.52,-.5,.69, -.75,-.6,-.28, .7,.58,.42, .9,.4,.17]),
  (.7,[1.86,1.0,.02, 81,9,3, -.88,-.4,.24, -.9,-.12,-.42, .92,.26,.28, .95,.26,.15, -.78,-.16,.6, -.88,-.26,-.4, .83,.42,.36, .94,.3,.14]),
  (.86,[2.27,.74,0, 94,10,13, -.9,-.18,.4, -.88,.02,-.48, .9,-.22,.38, .88,-.28,.38, -.88,.1,.46, -.94,-.04,-.34, .84,.12,.52, .86,-.12,.5]),
@@ -98,12 +99,19 @@ high=[(0,S0),(.18,S1),
  (1.42,[3.05,.18,0, 90,16,20, -.66,-.06,.75, -.7,-.05,-.71, .82,-.12,.55, .9,-.04,.42, -.68,.02,.73, -.88,-.14,-.46, .12,-.46,.88, .5,-.8,.32]),
  (1.6,[3.07,.18,0, 88,18,28, -.6,-.06,.8, -.66,-.05,-.75, .74,-.12,.66, .88,-.04,.48, -.68,.02,.73, -.87,-.14,-.48, .1,-.46,.88, .48,-.8,.34])]
 low=[(0,S0),(.17,S1),
- (.34,[.66,.56,.05, 46,30,8, .42,-.42,.8, -.3,-.85,-.43, .84,-.45,.35, .8,-.45,.4, -.62,-.7,.36, -.78,-.6,-.12, .35,-.35,.87, .75,-.45,.48]),
+ (.34,[.66,.56,.05, 46,30,8, .42,-.42,.8, -.3,-.85,-.43, .84,-.45,.35, .8,-.45,.4, -.62,-.7,.36, -.78,-.6,-.12, .3,-.5,.81, .75,-.45,.48]),
  (.52,[1.1,.34,.04, 74,20,14, -.2,-.2,.96, -.78,-.2,-.58, .93,-.24,.28, .92,-.28,.26, -.8,-.36,.48, -.92,-.3,-.24, .78,-.1,.62, .92,-.2,.33]),
  (.7,[1.5,.21,.02, 90,14,14, -.66,-.06,.75, -.84,-.04,-.54, .92,-.12,.36, .94,-.07,.33, -.88,.12,.46, -.94,.0,-.34, .72,.0,.7, .9,-.2,.38]),
  (.9,[1.76,.19,0, 91,14,16, -.66,-.06,.75, -.74,-.05,-.67, .86,-.12,.48, .92,-.05,.38, -.8,.1,.58, -.92,-.04,-.38, .32,-.34,.88, .62,-.66,.42]),
  (1.15,[1.92,.18,0, 90,16,20, -.64,-.06,.77, -.68,-.05,-.73, .82,-.12,.55, .9,-.04,.42, -.7,.02,.71, -.88,-.14,-.46, .12,-.46,.88, .5,-.8,.32]),
  (1.5,[1.95,.18,0, 88,18,28, -.6,-.06,.8, -.66,-.05,-.75, .74,-.12,.66, .88,-.04,.48, -.68,.02,.73, -.87,-.14,-.48, .1,-.46,.88, .48,-.8,.34])]
+# Out at a man's feet he makes himself big, as Schmeichel did: one leg flung out along the grass, the other knee down,
+# trunk up, both arms wide and low, palms to the ball. Then he is up again.
+star=[(0,S0),(.14,[0,.72,.08, 2,30,0, .62,-.6,.5, .35,-.9,-.25, .78,-.55,.3, .7,-.2,.68, -.5,-.6,.62, -.22,-.85,-.48, -.78,-.55,.3, -.7,-.2,.68]),
+ (.32,[.02,.5,.2, 4,16,3, .9,-.36,.24, .93,-.36,.02, .88,-.34,.32, .84,-.36,.4, -.42,-.78,.46, -.2,-.18,-.96, -.86,-.2,.46, -.82,-.1,.56]),
+ (.62,[.03,.47,.24, 3,14,2, .92,-.32,.22, .94,-.33,.0, .86,-.42,.3, .82,-.42,.4, -.4,-.8,.44, -.18,-.16,-.97, -.86,-.3,.42, -.82,-.2,.54]),
+ (.95,[.02,.6,.2, 3,30,0, .6,-.55,.58, .3,-.94,-.18, .6,-.72,.35, .5,-.5,.7, -.4,-.74,.54, -.16,-.6,-.78, -.6,-.72,.35, -.5,-.5,.7]),
+ (1.3,S0),(1.5,S0)]
 T=np.arange(0,1.55,1/30)
 def lowest(P):return np.min([P[b][:,1]-(.12 if b in('Hips','Spine','Spine1','Spine2','Head') else .085 if 'Foot' in b else .06) for b in P if 'End' not in b],0)
 def dive(keys):
@@ -121,7 +129,7 @@ def dive(keys):
     a=np.array([pose(k,h) for k,h in zip(K,H)])
     for _ in range(3):a[:,1]+=np.maximum(0,g(np.maximum(0,-.09-lowest(fk(a)[0])),.05))
     return a
-C['dive high'],C['dive low']=dive(high),dive(low)
+C['dive high'],C['dive low'],C['dive star']=dive(high),dive(low),dive(star)
 # A defender's block: from the hips a long step across to his right, hands behind his back.
 if 'ArmsBehindBack_SR' in C:C['block']=C['ArmsBehindBack_SR'][1041:1086]
 def part(a,f,far=1.):
@@ -243,15 +251,15 @@ if __name__=='__main__':
     loco='16_08 16_55 16_11 16_13 16_17 16_19 16_15 16_33 35_17 35_19 127_03 127_06 127_09 127_11 127_13 127_14 127_15 127_16 127_18 127_20 128_02 128_03 128_05 128_06 141_01 141_20 141_31 141_32 143_01 143_02 143_04 143_39 139_02 139_12 38_03 Rushed_FR Rushed_BR Rushed_SR WideLegs_SR Crouched_SR OnToesCrouched_FR OnToesCrouched_BR OnToesCrouched_SR OnToesCrouched_ID Neutral_SR Neutral_FW Neutral_FR Neutral_BR Neutral_SW Neutral_TR1 38_04 40_02 41_02 09_12'.split()
     # Standing and waiting: a man who stays where he is plays one of these through.
     idle=['Neutral_ID','WideLegs_ID','77_02','113_21']
-    act=['10_01','10_02','10_03','10_05','10_06','11_01','block','Star_ID','16_03','13_39','140_01','140_02','dive high','dive low','slide','128_11','127_23','124_06','127_21','18_05','19_05']
-    trim={'141_33':(0,6),'143_39':(0,5),'143_40':(0,5),'139_02':(1,6),'140_01':(.8,5.6),'140_02':(1.1,5.8),'Star_ID':(1,5),'WildArms_FR':(4,16),'Elated_FR':(4,16),'Aeroplane_FR':(4,16),'WideLegs_SR':(4,14),'Crouched_SR':(4,12),
+    act=['10_01','10_02','10_03','10_05','10_06','11_01','block','16_03','13_39','140_01','140_02','dive high','dive low','dive star','slide','128_11','127_23','124_06','127_21','18_05','19_05']
+    trim={'141_33':(0,6),'143_39':(0,5),'143_40':(0,5),'139_02':(1,6),'140_01':(.8,5.6),'140_02':(1.1,5.8),'m-cheer-05':(.2,6.3),'m-cheer-04':(.2,5),'f-cheer-02':(.4,15),'WideLegs_SR':(4,14),'Crouched_SR':(4,12),
           'Rushed_FR':(3.3,20),'Rushed_BR':(3.3,16),'Rushed_SR':(2,16),'OnToesCrouched_FR':(3.3,12),'OnToesCrouched_BR':(3.3,16),'OnToesCrouched_SR':(3.3,18),'OnToesCrouched_ID':(0,3),'Neutral_SR':(3.3,12),'Neutral_FW':(4,22),'Neutral_FR':(4,24),'Neutral_BR':(4,18),'Neutral_SW':(4,16),'Neutral_TR1':(4,44),'Neutral_ID':(1,13),'WideLegs_ID':(1,10),'124_06':(1.6,5.3),'18_05':(.4,3.6),'19_05':(.4,3.6)}
     # Moves over the ground: the body has no clear front there, so the way he travels is his heading.
     roll=['slide','128_11','127_23'];ups=('140_01','140_02')
-    # Ways of running for joy: only the man who has scored picks from these.
-    joy=['WildArms_FR','Elated_FR','Aeroplane_FR']
+    # Joy after a goal: whole captured cheers.
+    cheers=['m-cheer-05','m-cheer-04','f-cheer-02']
     rows=[];index=[]
-    for n in [x for x in loco+joy+act+idle if x in C]:
+    for n in [x for x in loco+act+cheers+idle if x in C]:
         a=C[n].copy()
         if n in trim:a=a[int(trim[n][0]*30):int(trim[n][1]*30)]
         if n not in act[:6] and 'dive' not in n:a=mend(a,n)
@@ -284,7 +292,7 @@ if __name__=='__main__':
         s,co=np.sin(h),np.cos(h)
         loc=lambda p:np.stack([(p[:,0]-rx)*co-(p[:,2]-rz)*s,p[:,1],(p[:,0]-rx)*s+(p[:,2]-rz)*co],1)
         u=np.stack([0*h,np.sin(-h/2),0*h,np.cos(h/2)],1);hq=qm(u,a[:,3:7])
-        kind=2 if n in act else 3 if n in joy else 5 if n in idle else 6 if 'Crouched' in n else 1
+        kind=2 if n in act+cheers else 5 if n in idle else 6 if 'Crouched' in n else 1
         q=a[:,3:].copy();q[:,:4]=hq
         for i in range(len(B)):
             z=q[:,i*4:i*4+4];z*=np.where(z[:,3:]<0,-1,1)
@@ -330,5 +338,5 @@ if __name__=='__main__':
     print('getup',best);apex={n:int(starts[n][0]+C[n][:,1].argmax()) for n in('16_03','13_39','127_21')};apex['124_06']=int(starts['124_06'][0]+C['124_06'][48:159,1].argmax())
     M=np.concatenate(rows);print(M.shape,np.abs(M).max(0)[:12].round(2))
     scale=np.array([1000]*2+[2000]+[4000]*9+[32767]*(len(B)*3)+[4000]*6+[1]*2);Z=np.clip(np.round(M*scale),-32767,32767).astype('<i2')
-    head=json.dumps({'bones':B,'fps':30,'width':M.shape[1],'clips':index,'kicks':kicks,'getup':best[2:],'apex':apex,'pair':pair,'moves':{n:list(starts[n]) for n in('slide','128_11','127_23','18_05','19_05','block','Star_ID')},'run':{'speeds':speeds,'walks':len(stroll),'rates':rates,'men':len(men),'from':starts[f'run 0 {speeds[0]}'][0],'length':run.N},'dives':[starts['dive low'][0],starts['dive high'][0]]}).encode();head+=b' '*((4-len(head)%4)%4)
+    head=json.dumps({'bones':B,'fps':30,'width':M.shape[1],'clips':index,'kicks':kicks,'getup':best[2:],'apex':apex,'pair':pair,'moves':{n:list(starts[n]) for n in('slide','128_11','127_23','18_05','19_05','block',*cheers)},'run':{'speeds':speeds,'walks':len(stroll),'rates':rates,'men':len(men),'from':starts[f'run 0 {speeds[0]}'][0],'length':run.N},'dives':[starts['dive low'][0],starts['dive high'][0],starts['dive star'][0]]}).encode();head+=b' '*((4-len(head)%4)%4)
     open(sys.argv[2],'wb').write(np.uint32(len(head)).tobytes()+head+Z.tobytes());print(len(Z.tobytes())/1e6,'MB')
