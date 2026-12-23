@@ -895,7 +895,7 @@ m.material.onBeforeCompile=c=>{c.uniforms.up=this.roar;c.uniforms.clock=this.flu
   // Skin of the face: oil and sweat, wet eyes and lips, light that goes in and comes out red, matt hair.
   skinned(s){
     s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D mask;uniform float glow;float hair;float grain(vec2 p){return fract(sin(dot(floor(p),vec2(127.1,311.7)))*43758.5);}')
-      .replace('#include <map_fragment>','#include <map_fragment>\nvec3 k=texture2D(mask,vMapUv).rgb;hair=k.r;')
+      .replace('#include <map_fragment>','#include <map_fragment>\nvec3 k=texture2D(mask,vMapUv).rgb;hair=k.r;\n#ifdef USE_COLOR\nhair=max(hair,smoothstep(.9,.4,vColor.r));\n#endif')
       .replace('#include <roughnessmap_fragment>','float roughnessFactor=mix(k.g*(1.-.14*glow*(1.-k.r)),1.,hair);')
       .replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\nmaterial.specularColor*=1.-.85*hair;material.specularF90=mix(1.,.1,hair);')
       .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>\n${SKIN}reflectedLight.directDiffuse+=blood(normal)*diffuseColor.rgb*(1.-hair)*step(.1,k.g);`);
