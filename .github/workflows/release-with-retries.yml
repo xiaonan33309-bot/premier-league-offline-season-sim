@@ -23,19 +23,20 @@ jobs:
           BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          runs() { gh api "repos/$GH_REPO/actions/workflows/testflight.yml/runs?branch=$BRANCH&event=workflow_dispatch&created=%3E%3D$since&per_page=20" -q "$1"; }
+          # Only the uploads this attempt asked for: their names carry its tag.
+          runs() { gh api "repos/$GH_REPO/actions/workflows/testflight.yml/runs?event=workflow_dispatch&per_page=50" -q "[.workflow_runs[] | select(.display_title | endswith(\"($tag)\"))] | $1"; }
           for attempt in 1 2 3 4 5 6 7 8 9 10; do
-            since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            tag="release $GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT.$attempt"
             for image in macos-26 macos-15; do
-              gh api -X POST "repos/$GH_REPO/actions/workflows/testflight.yml/dispatches" -f ref="$BRANCH" -f "inputs[runner]=$image"
+              gh api -X POST "repos/$GH_REPO/actions/workflows/testflight.yml/dispatches" -f ref="$BRANCH" -f "inputs[runner]=$image" -f "inputs[tag]=$tag"
             done
-            echo "attempt $attempt at $since"
+            echo "attempt $attempt as $tag"
             sleep 60
             while :; do
-              state=$(runs '[.workflow_runs[] | .conclusion // .status] | join(" ")') || { sleep 60; continue; }
+              state=$(runs 'map(.conclusion // .status) | join(" ")') || { sleep 60; continue; }
               case " $state " in
                 *" success "*)
-                  for id in $(runs '.workflow_runs[] | select(.status != "completed") | .id'); do
+                  for id in $(runs '.[] | select(.status != "completed") | .id'); do
                     gh api -X POST "repos/$GH_REPO/actions/runs/$id/cancel" || true
                   done
                   waiting=$(gh api "repos/$GH_REPO/actions/workflows/asc-release.yml/runs?per_page=5" -q '[.workflow_runs[] | select(.status != "completed")] | length')
@@ -43,8 +44,9 @@ jobs:
                     gh api -X POST "repos/$GH_REPO/actions/workflows/asc-release.yml/dispatches" -f ref="$BRANCH"
                   fi
                   echo "uploaded"; exit 0 ;;
-                *" failure "*) echo "the upload failed: $state"; exit 1 ;;
+                # One image may fail while the other still can upload.
                 *queued*|*in_progress*|*waiting*|*pending*|*requested*) sleep 60 ;;
+                *" failure "*) echo "the upload failed: $state"; exit 1 ;;
                 *) echo "no machine: $state"; break ;;
               esac
             done

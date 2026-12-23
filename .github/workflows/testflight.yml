@@ -7,6 +7,8 @@ name: TestFlight upload
 #   ASC_KEY_ID      App Store Connect API key ID (Admin role, for cloud signing)
 #   ASC_ISSUER_ID   App Store Connect API issuer ID
 #   ASC_KEY_P8      full text of the AuthKey_XXXXXXXXXX.p8 file
+run-name: TestFlight upload${{ inputs.tag && format(' ({0})', inputs.tag) || '' }}
+
 on:
   workflow_dispatch:
     inputs:
@@ -18,6 +20,9 @@ on:
         type: choice
         options: [macos-26, macos-15]
         default: macos-26
+      tag:
+        description: Set by "Release with retries" to find its own uploads
+        required: false
 
 permissions:
   contents: read
