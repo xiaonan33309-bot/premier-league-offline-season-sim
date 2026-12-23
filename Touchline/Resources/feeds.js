@@ -567,7 +567,7 @@ function selection(raw,teamID,players){
     .map(r=>players.find(p=>p.providerID===r.player_id)?.id);
   const ids=Engine.lineup(players,shape,announced.length===11?announced:null);
   const substitutes=(raw.lineups||[]).filter(r=>r.team_id===teamID&&r.type_id===12).map(r=>players.find(p=>p.providerID===r.player_id)).filter(p=>p&&p.number&&!ids.includes(p.id)&&!['out','suspended'].includes(p.availability));
-  return {shape,ids,bench:substitutes.length?Array.from(new Map(substitutes.map(p=>[p.number,p.id])).values()).slice(0,15):null};
+  return {shape,ids,bench:substitutes.length?Array.from(new Map(substitutes.map(p=>[p.number,p.id])).values()).slice(0,9):null};
 }
 function officialTable(clubs,rows){
   return rows.map(r=>{

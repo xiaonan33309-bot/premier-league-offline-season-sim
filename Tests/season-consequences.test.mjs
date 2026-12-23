@@ -11,12 +11,12 @@ const fixtures=Array.from({length:10},(_,i)=>({id:'F'+i,home:i%2?'B':'A',away:i%
 const row=(id,stats={},extra={})=>({id,club:'A',role:'MF',en:id,stats:{yellow:0,red:0,injuries:0,...stats},started:true,appeared:true,entered:0,exited:null,...extra});
 const run=(fixture,simulated={},bookings={})=>Engine.seasonConsequences({club:'A',fixture,fixtures,simulated,bookings});
 
-test('a dismissal in a simulated match bans the player for the next fixture only',()=>{
-  const simulated={F0:[row('p',{red:1,yellow:1})]};
+test('two cautions in a simulated match ban the player for the next fixture only',()=>{
+  const simulated={F0:[row('p',{red:1,yellow:2})]};
   assert.equal(run('F1',simulated).p.seasonAbsence,'suspended');
   assert.equal(run('F1',simulated).p.bannedMatches,1);
   assert.equal(run('F2',simulated).p?.seasonAbsence,undefined);
-  // The yellow before the sending-off does not count towards the total.
+  // The two cautions of a sending-off do not count towards the total.
   assert.equal(run('F2',simulated).p.seasonYellows,undefined);
 });
 
@@ -32,6 +32,35 @@ test('the fifth caution bans the player; real bookings count for fixtures not si
   assert.equal(run('F6',simulated,bookings).p.seasonAbsence,undefined);
   assert.equal(next.q,undefined);
   fixtures[2].status='scheduled';
+});
+
+test('a straight red bans for three fixtures, one more for each earlier dismissal, and its caution still counts',()=>{
+  const simulated={F0:[row('p',{red:1,yellow:1})]};
+  assert.equal(run('F1',simulated).p.bannedMatches,3);
+  assert.equal(run('F1',simulated).p.seasonYellows,1);
+  assert.equal(run('F3',simulated).p.bannedMatches,1);
+  assert.equal(run('F4',simulated).p.seasonAbsence,undefined);
+  simulated.F4=[row('p',{red:1,yellow:2})];
+  assert.equal(run('F5',simulated).p.bannedMatches,2);
+});
+
+test('a banned player who appears in a real match is free again',()=>{
+  const list=fixtures.map((f,i)=>i<3?{...f,status:'final'}:f),bookings={F0:{events:[{club:'A',playerID:'p',type:'red'}]}};
+  const go=appeared=>Engine.seasonConsequences({club:'A',fixture:'F3',fixtures:list,bookings,appeared});
+  assert.equal(go(undefined).p.bannedMatches,1);
+  assert.equal(go({F1:['q'],F2:['p','q']}).p?.seasonAbsence,undefined);
+  assert.equal(go({F1:['q'],F2:['q']}).p.bannedMatches,1);
+});
+
+test('caution bans follow the Premier League: 5 by match 19, 10 by match 32, 15 by the end',()=>{
+  const list=Array.from({length:38},(_,i)=>({id:'M'+i,home:'A',away:'B',kickoff:1e9+i*7*day,status:'scheduled'}));
+  // Booked in the given matches (1-based); the ban that stands before the match after the last one.
+  const ban=matches=>{const simulated=Object.fromEntries(matches.map(m=>['M'+(m-1),[row('p',{yellow:1})]]));
+    return Engine.seasonConsequences({club:'A',fixture:'M'+matches.at(-1),fixtures:list,simulated}).p.bannedMatches??0};
+  const upTo=n=>Array.from({length:n},(_,i)=>i+1);
+  assert.equal(ban([1,2,3,4,19]),1);assert.equal(ban([1,2,3,4,20]),0);
+  assert.equal(ban([...upTo(9),32]),2);assert.equal(ban([...upTo(9),33]),0);
+  assert.equal(ban([...upTo(14),37]),3);assert.equal(ban(upTo(14)),0);assert.equal(ban(upTo(19)),0);
 });
 
 test('only earlier fixtures count, whatever order they were simulated in',()=>{
@@ -87,8 +116,11 @@ test('postponed fixtures serve no ban, date-only fixtures count, stale booking r
     {id:'G3',home:'B',away:'A',kickoff:null,day:'2026-11-22',status:'unconfirmed'}];
   const go=(fixture,simulated={},bookings={},squad)=>Engine.seasonConsequences({club:'A',fixture,fixtures:list,simulated,bookings,squad});
   const red={G0:{score:[1,0],events:[{club:'A',playerID:'p',type:'red'}]}};
-  assert.equal(go('G2',{},red).p.seasonAbsence,'suspended');
-  assert.equal(go('G3',{},red).p?.seasonAbsence,undefined);
+  assert.equal(go('G2',{},red).p.bannedMatches,3);
+  assert.equal(go('G3',{},red).p.bannedMatches,2);
+  const second={G0:{score:[1,0],events:[{club:'A',playerID:'p',type:'yellow'},{club:'A',playerID:'p',type:'secondYellow'}]}};
+  assert.equal(go('G2',{},second).p.bannedMatches,1);
+  assert.equal(go('G3',{},second).p?.seasonAbsence,undefined);
   const stale={G0:{score:[2,0],events:[{club:'A',playerID:'p',type:'red'}]}};
   assert.equal(go('G2',{},stale).p,undefined);
   const effect=go('G3',{G2:[row('x',{minutes:90})]},{},['x','rested']);

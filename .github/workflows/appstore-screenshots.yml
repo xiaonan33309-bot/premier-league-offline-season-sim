@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, claude/project-thread-n9edca]
-    paths: [docs/appstore/**, Tools/upload-store-screenshots.py]
+    paths: ['docs/appstore/**.png', Tools/upload-store-screenshots.py]
 
 permissions:
   contents: read

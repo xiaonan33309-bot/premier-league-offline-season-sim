@@ -174,15 +174,17 @@ struct TablesView: View {
     private func value(_ n:Int?) -> String { n.map(String.init) ?? "—" }
 }
 
-/// The places a Premier League finish usually earns. Cup winners and extra UEFA places can
+/// The places a Premier League finish usually earns: fifth goes to the Europa League, and when
+/// the FA Cup and League Cup winners finish in the top places, as they usually do, sixth joins
+/// it and seventh gets the Conference League. Cup winners and extra UEFA places can
 /// move the cut-offs, so the legend calls them the usual places.
 enum LeagueZone: CaseIterable {
     case championsLeague, europaLeague, conferenceLeague, relegation
     init?(rank: Int) {
         switch rank {
         case 1...4: self = .championsLeague
-        case 5: self = .europaLeague
-        case 6: self = .conferenceLeague
+        case 5...6: self = .europaLeague
+        case 7: self = .conferenceLeague
         case 18...20: self = .relegation
         default: return nil
         }
