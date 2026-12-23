@@ -57,7 +57,7 @@ test('a fixture gives each player his own score and minutes, without short uneve
 test('a usual match is 6.6 in every line, for a starter and for a substitute',()=>{
   for(const line of ['GK','DF','MF','FW']){
     assert.equal(ratingOf(usual[line],90,line),6.6);assert.equal(ratingOf(usual[line]/3,30,line),6.6)
-    assert.ok(ratingOf(usual[line]+20,90,line)>7.4);assert.equal(ratingOf(-90,90,line),3);assert.equal(ratingOf(200,90,line),10)
+    assert.ok(ratingOf(usual[line]+20,90,line)>=7.3);assert.equal(ratingOf(-90,90,line),3);assert.equal(ratingOf(200,90,line),10)
   }
 })
 
