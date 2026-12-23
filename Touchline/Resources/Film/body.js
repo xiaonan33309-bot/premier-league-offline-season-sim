@@ -70,7 +70,7 @@ export class Body{
     const L=this.lib,fps=this.file.fps,step=D*fps,frames=Math.ceil((to-from)*step)+1,begin=Math.max(0,from-.01),rows=[];
     const at=u=>{u=clamp(u,0,path.length-1.001);const i=Math.floor(u),a=path[i],b=path[i+1]??a,k=u-i;return [lerp(a.x,b.x,k),lerp(a.z,b.z,k),a.heading+wrap(b.heading-a.heading)*k,a.low&&b.low?lerp(a.low,b.low,k):0]};
     const next=acts.find(a=>a.at>=to&&a.at<to+2),clip=next&&L.list[L.clipOf[Math.max(0,Math.round(next.frame))]];
-    const goal=next&&{name:clip.name,at:next.at,body:this.read([{seg:0,start:0,frame:next.frame,mirror:next.mirror}],0)};
+    const goal=next&&{name:clip.name,at:next.at,body:this.read(Object.assign([{seg:0,start:0,frame:next.frame,mirror:next.mirror}],{step:1}),0)};
     let was=this.read(track,Math.max(0,begin-1/step)),now=from>0?this.read(track,begin):{...was};if(from===0)was=now;
     const c={ahead:this.file.ahead,fps,acts:this.file.acts,who:about.who??0,nothing:Array(this.lib.bones.length*6+17).fill(0)};
     for(let f=0;f<frames;f++){
