@@ -128,10 +128,13 @@ class Script{
       const p=this.spline(this.shooter,hit-1.4),l=Math.hypot(bx-p[0],bz-p[1])||1,bad=q=>u[1]*q*.9+(u[1]*q*(bx-p[0])-u[0]*q*(bz-p[1]))/l-(q===own?.35:0);side=bad(1)<bad(-1)?1:-1}
     // He comes from goal-side, across the man's way or a little from in front, and from a place on the pitch.
     const ways=[];for(const q of [side,-side])for(const a of cut?[.1]:[.32,.75,1.3]){const w=[u[1]*q*.95-u[0]*a,-u[0]*q*.95-u[1]*a],l=Math.hypot(...w);w[0]/=l;w[1]/=l;const n=cut?0:3.4,x=bx-w[0]*(n+7),z=bz-w[1]*(n+7);ways.push([inside(x,z)*2+inside(bx-w[0]*(n+4),bz-w[1]*(n+4))*3+(q===side?0:cut?1.4:.5)+Math.max(0,w[0])*(cut?0:1.1)+a*.2,w])}
-    const way=ways.sort((a,b)=>a[0]-b[0])[0][1];
-    const K=cut?[bx,bz]:[bx-way[0]*3.4,bz-way[1]*3.4],end=cut?[bx+way[0]*4.2,bz+way[1]*4.2]:[bx,bz];
+    // Not every ball is won lying down: many are taken shoulder to shoulder, by getting the body between man and ball,
+    // and a pass is as often met by stepping in front of it.
+    const manner=noise(hit*3.7,T0.number)<.58?cut?'step':'body':'slide',hold=manner==='body'?Math.sign((105-bx)*-u[1]+(34-bz)*u[0])||1:0;
+    const way=hold?(([x,z])=>[x/1.08,z/1.08])([u[0]+u[1]*hold*.4,u[1]-u[0]*hold*.4]):ways.sort((a,b)=>a[0]-b[0])[0][1];
+    const K=cut?[bx,bz]:[bx-way[0]*3.4,bz-way[1]*3.4],end=[K[0]+way[0]*3.9,K[1]+way[1]*3.9];
     for(const q of [K,end]){q[0]=clamp(q[0],2,103.5);q[1]=clamp(q[1],1.5,66.5)}
-    this.tackle={way,u,hit};// The slide ends on the grass inside the line, and so does the man who falls over it.
+    this.tackle={way,u,hit,manner,hold};// The slide ends on the grass inside the line, and so does the man who falls over it.
     const over=Math.max(0,K[1]-63.5)-Math.max(0,4.5-K[1]),deep=Math.max(0,K[0]-100);for(const q of [K,end]){q[0]-=deep;q[1]-=over}
     this.start=V3(K[0],.11,K[1]);this.end=V3(end[0],.11,end[1]);this.release=hit;this.flight=1.35;this.arrive=hit+this.flight;this.meet=this.arrive;this.curl=0;this.rise=.1;this.plane=104;
     const kz=34+clamp((K[1]-34)*.12,-2.2,2.2);this.post=[103.4,kz];this.begin=cut?s.release-1.5:hit-3.7;
@@ -141,34 +144,114 @@ class Script{
     for(const [k,n] of [[T0.side,2],[this.attack,cut?0:1]])rest.filter(t=>t.side===k).slice(0,n).forEach(t=>part.add(t));
     this.tracks=this.tracks.filter(t=>part.has(t));if(cut)(this.shooter.watch??=[]).push({from:s.release-1,play:s.release,to:hit-.1});
     this.rehearse();
-    const R=hit;this.cuts=[];let f=0;for(const [name,parts,wipe] of [['move',[[this.begin,this.arrive+2.3,1]],false],['side',[[R-1.1,R-.3,.7],[R-.3,R+.2,.3],[R+.2,R+1.5,.6]],true]]){const length=parts.reduce((v,q)=>v+(q[1]-q[0])/q[2],0);this.cuts.push({name,parts,wipe,at:f,length});f+=length}
+    const R=hit;this.cuts=[];let f=0;for(const [name,parts,wipe] of [['move',[[this.begin,Math.min(this.relay.at+1.2,this.arrive+4.4),1]],false],['side',[[R-1.1,R-.3,.7],[R-.3,R+.2,.3],[R+.2,this.relay.pass+.25,.7]],true]]){const length=parts.reduce((v,q)=>v+(q[1]-q[0])/q[2],0);this.cuts.push({name,parts,wipe,at:f,length});f+=length}
     this.direct();this.length=f;
   }
   // The runs that lead to it: the man with the ball at pace, the defender across to him and down.
   slide(raw,from,D,n){
     const L=this.lib,{way,u,hit}=this.tackle,line=t=>raw[this.tracks.indexOf(t)],K=[this.start.x,this.start.z],i1=Math.round((hit-from)/D),C=line(this.shooter),W=line(this.winner),[f,len]=L.moves.slide,early=.5,c=L.list[L.clipOf[f]];
     const g=L.gone(f,early*L.fps,c),a=L.foot(Math.round(f+early*L.fps),0),b=L.foot(Math.round(f+early*L.fps),1),toe=a[2]>b[2]?a:b,x=g[0]+toe[0],z=g[1]+toe[2]-.12,place=[K[0]-way[0]*z-way[1]*x,K[1]-way[1]*z+way[0]*x];
-    const go=Math.round((hit-early-from)/D);
-    this.winner.deeds.push({at:go,end:go+Math.round(2.25/D),frame:f,rate:1,mirror:false,heading:Math.atan2(way[0],way[1]),ground:1.35});this.winner.slides=true;
+    const go=Math.round((hit-early-from)/D),{manner,hold}=this.tackle,body=manner==='body';
+    if(manner==='slide'){const h=Math.atan2(way[0],way[1]),down=i1+5,up=1.4,turn=L.gone(f,(down-go)*D*L.fps,c)[2];
+    // Down, and up again at once: the way back to his feet is quicker than the man who was captured took it.
+    this.winner.deeds.push({at:go,end:down,frame:f,rate:1,mirror:false,heading:h,ground:1.18},{at:down,end:down+Math.round(1.18/up*1.02/D),frame:f+(down-go)*D*L.fps,rate:up,mirror:false,heading:h+turn});this.winner.slides=true}
     // The other one: with the ball at his feet, or running on to the pass a step too late.
-    const was=C[Math.max(0,i1-30)],spot=this.steal?[K[0]+u[0]*1.5,K[1]+u[1]*1.5]:[K[0]-u[0]*.72,K[1]-u[1]*.72],to=this.steal?[spot[0]-was[0],spot[1]-was[1]]:u,d=Math.hypot(...to)||1,dir=[to[0]/d,to[1]/d],pace=this.steal?clamp(d/1.7,1.8,5.2):clamp(this.moves.at(-1).speed??4.6,3.6,5.4),trips=!this.steal&&noise(this.release,this.winner.number)<.5;
+    const was=C[Math.max(0,i1-30)],spot=this.steal?[K[0]+u[0]*1.5,K[1]+u[1]*1.5]:body?[K[0]-u[0]*.98+u[1]*hold*.3,K[1]-u[1]*.98-u[0]*hold*.3]:[K[0]-u[0]*.72,K[1]-u[1]*.72],to=this.steal?[spot[0]-was[0],spot[1]-was[1]]:u,d=Math.hypot(...to)||1,dir=[to[0]/d,to[1]/d],pace=this.steal?clamp(d/1.7,1.8,5.2):clamp(this.moves.at(-1).speed??4.6,3.6,5.4),trips=!this.steal&&!body&&noise(this.release,this.winner.number)<.5;
     const keep=C.map(q=>[...q]);for(let i=0;i<=n;i++){const t=(i-i1)*D,go=t<0?pace*t:pace*(trips?Math.min(t,.6):.9*(1-Math.exp(-t/.9))),k=this.steal?step(i1-2.2/D,i1-1/D,i):1;C[i]=[lerp(keep[i][0],spot[0]+dir[0]*go,k),lerp(keep[i][1],spot[1]+dir[1]*go,k)]}
+    if(body){
+      // Goal-side and half a yard inside him he gives ground, runs along with him, leans in and steps across as the ball runs a little free.
+      const keys=[[-3.6,5,2.7],[-1.7,2.3,1.5],[-.95,.95,.86],[-.42,.42,.62],[0,.64,.42]],off=t=>{let j=1;while(j<keys.length-1&&t>keys[j][0])j++;const a=keys[j-1],b=keys[j],k=clamp((t-a[0])/(b[0]-a[0]),0,1);return [lerp(a[1],b[1],k),lerp(a[2],b[2],k)]};
+      for(let i=0;i<=n;i++){let f=0,q=0;for(let k=-5;k<=5;k++){const o=off(Math.min(0,(i-i1+k)*D));f+=o[0]/11;q+=o[1]/11}W[i]=[C[i][0]+u[0]*f-u[1]*hold*q,C[i][1]+u[1]*f+u[0]*hold*q]}
+    }else if(manner==='step'){for(let i=0;i<=n;i++){const t=(i1-i)*D,v=t<=0?0:t<1.1?5*t-1.3*t*t:3.93+.9*(1-Math.exp((1.1-t)*1.5));W[i]=[K[0]-way[0]*(v+.34),K[1]-way[1]*(v+.34)]}}
+    else{
     // Two men defend together. The first holds the runner up, giving ground at arm's length plus a step, then goes in.
     const at=i=>C[clamp(i,0,n)],set=Math.max(0,go-Math.round(1/D)),keepIn=q=>[clamp(q[0],1,103.6),clamp(q[1],.8,67.2)];
     for(let i=0;i<=n;i++){const t=(go-i)*D,v=t<=0?0:t<1?5.4*t-2.1*t*t:3.3+.5*(1-Math.exp(1-t)),g=this.steal?.12:.32,b=at(Math.min(i,set)),e=at(set);W[i]=keepIn([place[0]-way[0]*v+(b[0]-e[0])*g,place[1]-way[1]*v+(b[1]-e[1])*g])}
     const keepW=W.map(q=>[...q]);for(let i=1;i<go-1;i++){const r=Math.min(6,go-1-i,i);let x=0,z=0;for(let k=-r;k<=r;k++){x+=keepW[i+k][0];z+=keepW[i+k][1]}W[i]=[x/(2*r+1),z/(2*r+1)]}
-    // The next one covers: behind him and to the side, between ball and goal, and moves as the ball moves.
-    const from1=K[0]-way[0]*4,from2=K[1]-way[1]*4;
-    this.tracks.filter(t=>t.side===this.winner.side&&!t.keeper&&t!==this.winner).forEach((t,j)=>{
-      const l=line(t),aim=i=>{const time=from+i*D,b=time>hit?K:this.steal?(q=>[q.x,q.z])(this.ball(time,true)):at(i),gx=104-b[0],gz=34-b[1],d=Math.hypot(gx,gz)||1,ux=gx/d,uz=gz/d,deep=Math.min(5.5+j*4,d*.6),s=Math.sign((from1-K[0])*-uz+(from2-K[1])*ux)||1,wide=(j?5.5:2.6)*(j?s:-s);return keepIn([Math.min(102.6,b[0]+ux*deep-uz*wide),b[1]+uz*deep+ux*wide])};
-      let p=aim(0),v=[0,0];for(let i=0;i<=n;i++){const g=aim(i),a=[0,1].map(k=>(g[k]-p[k])*5-v[k]*4.2),m=Math.min(1,5/(Math.hypot(...a)||1));v=v.map((q,k)=>q+a[k]*m*D);const f=Math.min(1,5.6/(Math.hypot(...v)||1));v=v.map(q=>q*f);p=[p[0]+v[0]*D,p[1]+v[1]*D];l[i]=[...p]}
-      t.cover=true});
+    }
     if(trips)this.shooter.deeds.push({at:i1+3,end:i1+3+Math.round(2.75/D),frame:L.moves['128_11'][0],rate:1,mirror:(way[0]*u[1]-way[1]*u[0])>0,ground:1.7});
+    return this.team(raw,from,D,n,i1);
+  }
+  // Everybody else in a tackle, worked out together step by step: before it one man covers and one marks while the
+  // attacker without the ball offers a run; after it the ball is picked up and played to a man who comes for it, the
+  // third one drops in behind and the side that lost it goes after the ball. Returns the pass.
+  team(raw,from,D,n,i1){
+    const L=this.lib,{way,u,manner}=this.tackle,slid=manner==='slide',line=t=>raw[this.tracks.indexOf(t)],W=this.winner,C=this.shooter,mates=this.tracks.filter(t=>t.side===W.side&&!t.keeper&&t!==W),others=this.tracks.filter(t=>t.side===this.attack&&!t.keeper&&t!==C);
+    // Where a captured move leaves a man; his line goes on from there.
+    const rest=t=>{let x=0,z=0,turn=t.deeds[0].heading;for(const d of t.deeds){const c=L.list[L.clipOf[Math.floor(d.frame)]],g=L.gone(d.frame,(d.end-d.at)*D*L.fps*d.rate,c),m=d.mirror?-1:1,h=d.heading??turn,e=Math.sin(h),k=Math.cos(h);x+=g[0]*m*k+g[1]*e;z+=-g[0]*m*e+g[1]*k}return [x,z]};
+    if(C.deeds.length){const a=line(C),b=a[clamp(i1+2,0,n)],c=a[clamp(i1-2,0,n)];C.deeds[0].heading=Math.atan2(b[0]-c[0],b[1]-c[1])}
+    // They come from where the match had them, but no further off than a team that is defending would let them be.
+    const b0=(b=>[b.x,b.z])(this.ball(from,true)),place=(t,p,j)=>{if(t===W||t===C)return;const x=104-b0[0],z=34-b0[1],d=Math.hypot(x,z)||1,a=j<0?[b0[0]+1,b0[1]+(Math.sign(p[1]-b0[1])||1)*11]:j?[b0[0]+x/d*8,b0[1]+z/d*8+(Math.sign(p[1]-b0[1])||1)*6]:[b0[0]+x/d*7,b0[1]+z/d*7],e=Math.hypot(p[0]-a[0],p[1]-a[1]),k=Math.min(1,(j<0?6:3)/(e||1));p[0]=clamp(a[0]+(p[0]-a[0])*k,1,102);p[1]=clamp(a[1]+(p[1]-a[1])*k,1,67)};
+    const free=t=>t.deeds.at(-1)?.end??i1,off=t=>t.deeds.length?rest(t):[0,0],gapW=off(W),gapC=off(C);
+    const men=[W,C,...mates,...others].map(t=>{const l=line(t),j=mates.indexOf(t),p=[...l[0]];place(t,p,j);return {t,l,p,v:[(l[4][0]-l[0][0])/(4*D),(l[4][1]-l[0][1])/(4*D)],gap:t===W?gapW:t===C?gapC:[0,0],from:t===W||t===C?free(t):1}}),of=t=>men.find(m=>m.t===t),w=of(W),c=of(C);
+    const poke=[this.end.x-this.start.x,this.end.z-this.start.z],goal=[104,34],toward=(a,b)=>{const x=b[0]-a[0],z=b[1]-a[1],d=Math.hypot(x,z)||1;return [x/d,z/d,d]},keep=q=>[clamp(q[0],1.5,102.5),clamp(q[1],1.5,66.5)];
+    this.loose=[];let ball=[this.start.x,this.start.z],state='loose',reach=0,pass=0,at=0,mate=null,spot=null,to=null,out=null;
+    const steer=(m,aim,top,quick=5.5)=>{const g=toward(m.p,aim),v=Math.min(top,g[2]*1.9),ax=(g[0]*v-m.v[0])*4,az=(g[1]*v-m.v[1])*4,k=Math.min(1,quick/(Math.hypot(ax,az)||1));m.v[0]+=ax*k*D;m.v[1]+=az*k*D};
+    for(let i=0;i<=n;i++){
+      const time=from+i*D,since=time-this.release;
+      if(since<0){const b=this.ball(time,true);ball=[b.x,b.z]}
+      else if(state==='loose'){const u=clamp(since/1.7,0,1),k=1-(1-u)**1.8;ball=[this.start.x+poke[0]*k,this.start.z+poke[1]*k]}
+      if(since>=0&&!mate){
+        // Who can be found: the freer man, wide or up the pitch, never across his own goal or through an opponent.
+        const E=[this.end.x,this.end.z],run=toward([this.start.x,this.start.z],E);let best=1e9;
+        for(const m of mates)for(const r of [8,11])for(let a=0;a<16;a++){
+          const s=Math.sin(a*Math.PI/8),k=Math.cos(a*Math.PI/8),q=[E[0]+s*r,E[1]+k*r],me=of(m);if(q[0]>99||q[0]<45||q[1]<3||q[1]>65)continue;
+          let cost=Math.max(0,Math.hypot(q[0]-me.p[0]-me.v[0]*.5,q[1]-me.p[1]-me.v[1]*.5)-3)*.55+Math.max(0,q[0]-E[0]+1)*.7+(q[0]>85&&Math.abs(q[1]-34)<17?5:0)+Math.max(0,-.2-(s*run[0]+k*run[1]))*4;
+          for(const o of [c,...others.map(of)]){const x=o.p[0]-E[0],z=o.p[1]-E[1],u=clamp(x*s+z*k,0,r);cost+=Math.max(0,4-Math.hypot(x-s*u,z-k*u))*1.1+Math.max(0,6-Math.hypot(o.p[0]-q[0],o.p[1]-q[1]))*.5}
+          if(cost<best){best=cost;mate=m;spot=q}
+        }
+        mate??=mates[0]??W;spot??=keep([E[0]-9,E[1]]);
+      }
+      const h=mate&&of(mate),g=toward(ball,goal);
+      if(state==='loose'&&mate&&(slid?i>w.from+1&&Math.hypot(ball[0]-w.p[0],ball[1]-w.p[1])<.8:i>w.from)){state='carry';reach=time;pass=time+(slid?.65:manner==='body'?1.25:.95)}
+      if(state==='carry'){
+        // The first steps go where he was going, with the other man on his back; then he opens up towards the free one.
+        const a=toward(w.p,spot),b=toward([0,0],w.v),k=slid?.75:lerp(.12,.75,step(reach+.15,pass-.1,time));out=toward([0,0],[a[0]*k+b[0]*.62,a[1]*k+b[1]*.62])}
+      if(state==='carry'&&time>=pass-1e-6){state='pass';const d=Math.hypot(h.p[0]-w.p[0],h.p[1]-w.p[1]),fly=clamp(d/11.5,.45,1.3);to=keep([h.p[0]+h.v[0]*fly*.8,h.p[1]+h.v[1]*fly*.8]);at=time+fly;this.kicked=[...ball]}
+      if(state==='carry')ball=[w.p[0]+out[0]*.6,w.p[1]+out[1]*.6];
+      if(state==='pass'){const u=clamp((time-pass)/(at-pass),0,1),k=1-(1-u)**1.3;ball=[lerp(this.kicked[0],to[0],k),lerp(this.kicked[1],to[1],k)];if(u>=1)state='kept'}
+      if(state==='kept'){const l=Math.hypot(...h.v)||1;ball=[h.p[0]+h.v[0]/l*.6,h.p[1]+h.v[1]/l*.6]}
+      if(since>=0)this.loose.push([...ball]);
+      for(const m of men){
+        const {t,l}=m;if(i<m.from){if(t===W||t===C){m.p=[...l[i]];if(i===m.from-1){m.p[0]+=m.gap[0];m.p[1]+=m.gap[1];m.v=t===C&&!C.deeds.length?[(l[i][0]-l[Math.max(0,i-3)][0])/(3*D),(l[i][1]-l[Math.max(0,i-3)][1])/(3*D)]:t===C?[u[0]*2,u[1]*2]:[way[0]*.8,way[1]*.8];if(!slid){const f=t===C?manner==='body'?.55:1:1;m.v=[(l[i][0]-l[Math.max(0,i-3)][0])/(3*D)*f,(l[i][1]-l[Math.max(0,i-3)][1])/(3*D)*f]}}}continue}
+        const o=others[0]&&of(others[0]);
+        if(t===W){
+          if(state==='loose')steer(m,[ball[0]+(ball[0]-m.p[0])*.4,ball[1]+(ball[1]-m.p[1])*.4],5,7);
+          else if(state==='carry')steer(m,[m.p[0]+out[0]*4,m.p[1]+out[1]*4],slid?3.9:4.3,6);
+          // Pass and move: he goes on up the pitch to be there for the next one.
+          else steer(m,keep([ball[0]-6,ball[1]+(Math.sign(m.p[1]-h.p[1])||1)*8]),4.4,4);
+        }else if(t===C){
+          // Lost it: he turns and goes after the man, then after the pass.
+          // At full speed past a man on the ground he needs a few strides before he can stop and turn.
+          const run=slid&&!C.deeds.length,late=run?.8:C.deeds.length?.3:.35;if((i-m.from)*D<late)steer(m,run?[m.p[0]+u[0]*4,m.p[1]+u[1]*4]:[m.p[0]+m.v[0]*.3,m.p[1]+m.v[1]*.3],run?3.8:2.5,6);
+          else if(state==='kept')steer(m,keep([ball[0]-7,ball[1]+(Math.sign(m.p[1]-h.p[1])||1)*4]),4.6,5);
+          else{const q=toward(ball,m.p);steer(m,[ball[0]+q[0]*1.7,ball[1]+q[1]*1.7],state==='loose'||state==='carry'?5:3.6,5)}
+        }else if(t.side===this.attack){
+          if(since<.35){
+            // A run to be played to: into the box when the ball is wide, away from it when the ball comes down the middle.
+            const wide=Math.abs(ball[1]-34)>9,s=Math.sign(m.p[1]-ball[1])||1,last=Math.max(ball[0]+1,...mates.map(q=>of(q).p[0]));
+            steer(m,keep([Math.min(last,ball[0]+(wide?5:4),99),wide?lerp(34,ball[1],.18)+(m.p[1]>34?2:-2):ball[1]+s*10]),5.6);
+          }else{const q=mate?h.p:ball,k=toward(q,ball);steer(m,keep([q[0]+k[0]*2.4-.8,q[1]+k[1]*2.4]),since<.6?3:5.2)}
+        }else if(since<.15){
+          const j=mates.indexOf(t);
+          if(j&&o){const q=toward(o.p,goal),k=toward(o.p,ball);steer(m,keep([o.p[0]+q[0]*1.7+k[0]*.9,o.p[1]+q[1]*1.7+k[1]*.9]),6.2)}
+          else{const deep=Math.min(5+j*3.5,g[2]*.6),q=toward(ball,w.p),s=Math.sign(q[0]*-g[1]+q[1]*g[0])||1,side=(j?5:2.4)*-s;steer(m,keep([ball[0]+g[0]*deep-g[1]*side,ball[1]+g[1]*deep+g[0]*side]),5.8)}
+        }else if(t===mate){
+          // He shows for the ball on the run, checks to it as it comes and takes it on up the pitch.
+          if(state==='pass')steer(m,to,5.4,7);else if(state==='kept'){const x=lerp(m.p[1],m.p[1]>34?62:6,.2);steer(m,keep([m.p[0]-5,x]),4.4,4)}else steer(m,spot,6.2);
+        }else{const s=Math.sign((h.p[0]-ball[0])*-g[1]+(h.p[1]-ball[1])*g[0])||1,deep=state==='kept'||state==='pass'?7:4.5;steer(m,keep([ball[0]+g[0]*deep+g[1]*s*3.2,ball[1]+g[1]*deep-g[0]*s*3.2]),5.6)}
+      }
+      // Nobody runs into anybody, and nobody stands in the way of the pass.
+      for(const m of men)for(const q of men){if(m===q||i<m.from||m.t===W&&q.t===C)continue;const x=m.p[0]-q.p[0],z=m.p[1]-q.p[1],d=Math.hypot(x,z)||.01;const duel=i<q.from,room=duel?2.9:1.7,k=(room-d)*(duel?22:9)*D;if(d<room){m.v[0]+=x/d*k;m.v[1]+=z/d*k}}
+      for(const m of men){if(i<m.from)continue;m.p=[clamp(m.p[0]+m.v[0]*D,1,103.6),clamp(m.p[1]+m.v[1]*D,.9,67.1)];m.l[i]=[m.p[0]-m.gap[0],m.p[1]-m.gap[1]]}
+    }
+    for(const m of mates)m.cover=true;(mate.watch??=[]).push({from:this.release+.5,play:pass,to:at-.08});
+    this.relay={mate,reach,pass,at};return {source:W.id,receiver:mate.id,from:this.kicked,to:[to[0]-gapW[0],to[1]-gapW[1]],release:pass,land:at};
   }
   // The main camera's operator: he frames ball and space ahead of it, never jerks, lags a fast ball
   // a little and tightens as the chance comes. Worked out once, twenty-five pictures a second.
   direct(){
-    const d=.04,from=this.begin-.6,n=Math.ceil((this.arrive+2.6-from)/d);this.lens=[];let x,z,w,vx=0,vz=0,vw=0;
+    const d=.04,from=this.begin-.6,n=Math.ceil((this.arrive+(this.tackle?4.6:2.6)-from)/d);this.lens=[];let x,z,w,vx=0,vz=0,vw=0;
     for(let i=0;i<=n;i++){
       const time=Math.max(this.begin,from+i*d),b=this.ball(time),c=this.ball(time+.3),near=step(this.release-1.8,this.release-.2,time),shot=step(this.release,this.arrive,time),me=this.at(this.shooter,time),after=step(this.arrive+.3,this.arrive+1,time);
       let gx=b.x+clamp((c.x-b.x)*1.6,-5,5)+lerp(1.5,3.5,near)*(1-shot),gz=lerp(b.z+clamp((c.z-b.z)*1.2,-4,4),34,lerp(.12,.2,near));
@@ -182,6 +265,8 @@ class Script{
         const a=Math.atan2(this.start.x-3.4-68,this.start.z+21.5),b=Math.atan2(105.5-68,37.7+21.5),far=(Math.hypot(this.start.x-68,this.start.z+21.5)+Math.hypot(37,55.5))/2,m=(a+b)/2;
         gx=lerp(gx,68+Math.sin(m)*far,set);gz=lerp(gz,-21.5+Math.cos(m)*far,set);gw=lerp(gw,Math.max(17,2*Math.tan(Math.abs(b-a)/2)*far*1.12),set);
       }else if(set>0){const corner=this.scene==='corner';gx=lerp(gx,corner?100:lerp(this.start.x,105,.42),set);gz=lerp(gz,corner?lerp(this.moves.at(-2).from[1],34,this.moves.at(-2).from[1]<34?.86:.5):lerp(this.start.z,34,.5),set);gw=lerp(gw,corner?25:clamp((105-this.start.x)*.7+9,17,30),set)}
+      // After a tackle the picture opens up for the man who comes for the ball.
+      if(this.tackle){const k=step(this.release+.6,this.relay.pass,time),q=this.at(this.relay.mate,time);gx=lerp(gx,(b.x+q.x)/2,k*.6);gz=lerp(gz,(b.z+q.z)/2,k*.6);gw=lerp(gw,18,k)}
       if(x===undefined){x=gx;z=gz;w=gw}
       vx+=((gx-x)*pull-vx*2*Math.sqrt(pull))*d;vz+=((gz-z)*pull-vz*2*Math.sqrt(pull))*d;vw+=((gw-w)*2.2-vw*2*Math.sqrt(2.2))*d;x+=vx*d;z+=vz*d;w+=vw*d;this.lens.push([x,z,w]);
     }
@@ -231,10 +316,7 @@ class Script{
         }else if(goal&&after>.35&&old){
           const to=place[k]??[old.x-3,old.z+(34-old.z)*.02],dx=to[0]-old.x,dz=to[1]-old.z,d=Math.hypot(dx,dz),top=place[k]?(d>3?5:d*1.6):1.15,v=Math.min(top,old.pace+(place[k]?4:1.2)*D,Math.max(0,d*3));
           const s=Math.max(v,old.pace-5*D);p=d>.15?[old.x+dx/d*s*D,old.z+dz/d*s*D]:[old.x,old.z];
-        }else if(t===this.winner&&time>this.release+1.3&&old){
-          // Up again he goes and gets the ball he has won.
-          const dx=this.end.x-old.x,dz=this.end.z-old.z,d=Math.hypot(dx,dz)||1,v=Math.min(4.8,old.pace+5*D,Math.max(0,d-.45)*2.4)*D;p=[old.x+dx/d*v,old.z+dz/d*v];
-        }else if(after>.35&&old){const s=Math.max(.6,old.pace-3*D),l=Math.hypot(old.vx,old.vz)||1;p=[old.x+old.vx/l*s*D,old.z+old.vz/l*s*D]}
+        }else if(after>.35&&old&&!this.tackle){const s=Math.max(.6,old.pace-3*D),l=Math.hypot(old.vx,old.vz)||1;p=[old.x+old.vx/l*s*D,old.z+old.vz/l*s*D]}
         // In the middle of a tackle or a fall the captured body decides where he goes.
         const d=t.deeds.find(d=>i>=d.at&&i<d.end);
         if(d){d.i0??=i;d.base??=old?[last.x,last.z]:d.place??p;d.turn??=d.heading??(old&&old.pace>.5?Math.atan2(old.vx,old.vz):old?.heading??0);const c=this.lib.list[this.lib.clipOf[Math.floor(d.frame)]],f=d.frame+(d.i0-d.at)*D*this.lib.fps*d.rate,g=this.lib.gone(f,(i-d.i0)*D*this.lib.fps*d.rate,c),x=g[0]*(d.mirror?-1:1),s=Math.sin(d.turn),e=Math.cos(d.turn);p=[d.base[0]+x*e+g[1]*s,d.base[1]-x*s+g[1]*e];t.push=[0,0];t.doing=d.turn+g[2]*(d.mirror?-1:1);t.done=[p[0]-raw[k][i][0],p[1]-raw[k][i][1]]}
@@ -243,7 +325,7 @@ class Script{
       });
       // Shoulders need room.
       this.tracks.forEach((a,k)=>{for(let m=0;m<k;m++){const b=this.tracks[m];// In the tackle itself bodies do meet: the one going down keeps his line to the ball.
-        if(this.tackle&&(a===this.winner&&b===this.shooter||b===this.winner&&a===this.shooter)&&time>this.release-.6&&time<this.release+1.1)continue;
+        if(this.tackle&&(a===this.winner&&b===this.shooter||b===this.winner&&a===this.shooter)&&time>this.release-1.2&&time<this.release+1.1)continue;
         // A man on the ground takes up more of it, mostly in front of his hips.
         const spot=t=>{const o=t.doing!=null&&t.deeds.some(d=>d.ground)?.45:0;return [t.next[0]+t.push[0]+Math.sin(t.doing??0)*o,t.next[1]+t.push[1]+Math.cos(t.doing??0)*o,o]},A=spot(a),B=spot(b),room=(a.wall&&b.wall?.56:.95)+Math.max(A[2],B[2])*1.1;const dx=A[0]-B[0],dz=A[1]-B[1],d=Math.hypot(dx,dz)||.01;if(d>room)continue;
         const held=t=>t.doing!=null||(t===this.shooter||t===this.keeper)&&time>this.release-1.2,share=held(a)?0:held(b)?1:.5,f=(room-d)*.35;a.push[0]+=dx/d*f*share;a.push[1]+=dz/d*f*share;b.push[0]-=dx/d*f*(1-share);b.push[1]-=dz/d*f*(1-share)}});
@@ -266,7 +348,7 @@ class Script{
         // The two who close him down never turn their back on him: they give ground sideways and backwards, square on for the last steps.
         else if(t.close&&time>this.release-2.4&&q.pace<(t.near?5:4.4)&&(t.near=true))want=toBall+(z<ball.z?1:-1)*.45*(1-step(this.release-1.1,this.release-.5,time));
         // A defender near the ball stays goal-side and half-turned towards it, on his toes, and gives ground.
-        else if(t.side!==this.attack&&!t.keeper&&!t.wall&&q.pace<(t.along?2.2:2.8)+(t.cover?.8:0)&&Math.hypot(ball.x-x,ball.z-z)<(this.tackle?18:8))want=toBall+(z<ball.z?1:-1)*.5;
+        else if(t.side!==this.attack&&!t.keeper&&!t.wall&&!(this.tackle&&(t===this.winner?time>this.release:t===this.relay.mate&&time>this.relay.at-.1))&&q.pace<(t.along?2.2:2.8)+(t.cover?.8:0)&&Math.hypot(ball.x-x,ball.z-z)<(this.tackle?18:8))want=toBall+(z<ball.z?1:-1)*.5;
         // Waiting for a pass he stands and moves off side-on, so that he sees passer and goal; running on to it his hips stay half open.
         else if(t.watch?.some(w=>time>w.from&&time<w.to)&&q.pace<7){const w=t.watch.find(w=>time>w.from&&time<w.to),base=q.pace>1.2?along:Math.PI/2,o=wrap(toBall-base);w.side??=Math.sign(o)||1;want=base+w.side*Math.min(1.25,Math.abs(o))*lerp(.8,.28,step(w.play-.35,w.play+.35,time))*(1-.75*step(2.2,3.6,q.pace))}
         // Short adjustments are made facing the play; longer runs facing the way.
@@ -276,7 +358,7 @@ class Script{
         if(hit&&old){const k=step(hit.way[0].u-.3,hit.way[0].u+.1,time-hit.at);q.heading=old.heading+lerp(q.spin*D,wrap(want-old.heading),k)}
         if(t.doing!=null&&old)q.heading=old.heading+wrap(t.doing-old.heading)*.5;
         // Defenders near the ball and the keeper wait low, on bent knees.
-        const d=Math.hypot(ball.x-x,ball.z-z);q.low=t===this.keeper?(after>.6?0:time>this.release-2.2?.75:.82):t.side!==this.attack&&!t.wall&&!t.contest&&d<4.5&&q.pace<2.4&&after<.2&&this.scene!=='freeKick'&&this.scene!=='penalty'?.8:0;
+        const d=Math.hypot(ball.x-x,ball.z-z);q.low=t===this.keeper?(after>.6?0:time>this.release-2.2?.75:.82):t.side!==this.attack&&!t.wall&&!t.contest&&d<(t.crouch?14:12)&&q.pace<(t.crouch?3.6:2.9)&&after<(this.tackle?-1.2:.2)&&this.scene!=='freeKick'&&this.scene!=='penalty'?.8:0;t.crouch=!!q.low;q.ready=q.low&&t!==this.keeper?1:0;
         const sin=Math.sin(q.heading),cos=Math.cos(q.heading);q.ahead=q.vx*sin+q.vz*cos;q.across=q.vx*cos-q.vz*sin;
         q.speed=q.pace;
         if(goal&&after>1.2&&t.side===this.attack&&!t.keeper&&q.pace<2.5){if(t===this.shooter){if(after<3.1)q.style=joy[0]}else if(place[k]&&q.pace>.8)q.style='Elated_FR'}
@@ -320,8 +402,8 @@ class Script{
   plan(raw,from,D,n,dir){
     for(const t of this.tracks){t.strikes=[];t.taps=[];t.deeds=[]}
     const pace=(line,i)=>{const a=line[clamp(i-3,0,n)],b=line[clamp(i+3,0,n)];return [(b[0]-a[0])/(6*D),(b[1]-a[1])/(6*D)]};
-    this.moves.forEach((m,j)=>{
-      const shot=j===this.moves.length-1,t=shot?this.shooter:this.by.get(m.source);if(shot&&this.tackle)return;
+    const kick=(m,j,shot)=>{
+      const t=shot?this.shooter:this.by.get(m.source);if(shot&&this.tackle)return;
       if(!t||t.keeper||shot&&this.header||!shot&&(m.source===m.receiver||m.release<from-.2))return;
       const line=raw[this.tracks.indexOf(t)],at=shot?this.release:m.release,to=shot?[this.end.x,this.end.z]:m.to,fixed=shot||m.dead,own=shot?[this.start.x,this.start.z]:m.dead?m.from:line[clamp(Math.round((at-from)/D),0,n)];
       const heading=shot?Math.atan2(dir[0],dir[1]):Math.atan2(to[0]-own[0],to[1]-own[1]),far=Math.hypot(to[0]-own[0],to[1]-own[1]),name=shot||far>(m.dead?13:26)?'drive':'pass';
@@ -339,6 +421,8 @@ class Script{
       const hit=Math.round((at-from)/D),old=line.map(q=>[...q]),at0=i=>[point[0]+way[i-hit+K][0],point[1]+way[i-hit+K][1]];
       // Earlier movement shifts gradually, so nobody has to turn back to find his run-up.
       const a=clamp(hit-K,0,n),z=clamp(hit+A,0,n);
+      // Straight after winning the ball the run stays as it was up to the kick; what he brakes for it shows afterwards.
+      const won=!shot&&this.tackle&&t===this.winner;if(won){const p=at0(a);point[0]+=old[a][0]-p[0];point[1]+=old[a][1]-p[1]}
       // Nobody shoots from a standstill: more than a second before, he is already on his way.
       if(shot&&!still&&a>4&&this.scene!=='through'){const p=at0(a),q=at0(Math.min(n,a+2)),w=[(q[0]-p[0])/2,(q[1]-p[1])/2],r=[...p],keep=old.map(o=>[...o]);for(let i=a-1;i>=0;i--){const k=step(1.7/D,.6/D,a-i),dx=keep[i+1][0]-keep[i][0],dz=keep[i+1][1]-keep[i][1];r[0]-=lerp(dx,w[0]*.95,k);r[1]-=lerp(dz,w[1]*.95,k);old[i]=[...r]}old[a]=[...p]}
       const lead=[at0(a)[0]-old[a][0],at0(a)[1]-old[a][1]],tail=[at0(z)[0]-old[z][0],at0(z)[1]-old[z][1]],back=Math.round(2.4/D);
@@ -352,7 +436,8 @@ class Script{
       }
       // The joins are eased over a few tenths.
       const done=line.map(q=>[...q]);for(const q of [a,z])for(let i=Math.max(0,q-9);i<=Math.min(n,q+9);i++){const m=Math.min(i-hit>0?8:Math.max(4,K-2),K);if(Math.abs(i-hit)<=m)continue;let x=0,y=0,sum=0;const r=Math.min(6,Math.abs(i-hit)-m);for(let k=-r;k<=r;k++){const g=done[clamp(i+k,0,n)];x+=g[0];y+=g[1];sum++}line[i]=[x/sum,y/sum]}
-    });
+    };
+    this.moves.forEach((m,j)=>kick(m,j,j===this.moves.length-1));
     // A header is met at the end of a run towards the ball's fall, not by a last-moment dash.
     if(this.header){const line=raw[this.tracks.indexOf(this.shooter)],e=clamp(Math.round((this.release-from)/D),0,n),s=this.strikeSpot(),g=[s[0]-line[e][0],s[1]-line[e][1]];for(let i=0;i<=n;i++){const w=step(0,e,i);line[i]=[line[i][0]+g[0]*w,line[i][1]+g[1]*w]}}
     // Defending: the nearest man closes the ball down goal-side, checks at two metres and shows the
@@ -365,7 +450,7 @@ class Script{
       for(let i=end+1;i<=n;i++){const w=1-step(end,end+44,i);shift[i]=[shift[end][0]*w,shift[end][1]*w]}
       for(let i=0;i<=n;i++){let x=0,y=0;for(let q=-5;q<=5;q++){const g=shift[clamp(i+q,0,n)];x+=g[0]/11;y+=g[1]/11}line[i]=[line[i][0]+x,line[i][1]+y]}
     });
-    if(this.tackle)this.slide(raw,from,D,n);else this.duels(raw,from,D,n,dir);
+    if(this.tackle)kick(this.slide(raw,from,D,n),this.moves.length,false);else this.duels(raw,from,D,n,dir);
     // Play stays inside the lines; only the man at a corner starts behind them and steps in after his kick.
     this.tracks.forEach((t,k)=>{if(t.keeper)return;const kick=this.moves.filter(m=>m.dead&&m.source===t.id).reduce((m,v)=>Math.max(m,v.release),-1e9);
       for(let i=0;i<=n;i++){const w=step(kick+.4,kick+1.6,from+i*D),q=raw[k][i],x=clamp(q[0],.7,104.3),z=clamp(q[1],.7,67.3);raw[k][i]=[lerp(q[0],x,w),lerp(q[1],z,w)]}});
@@ -425,7 +510,12 @@ class Script{
     };
     this.moves.forEach((m,i)=>{
       const shot=i===this.moves.length-1,next=this.moves[i+1];
-      if(shot){carry(this.shooter.id,this.release,this.start.clone(),this.header?.3:.75);return}
+      if(shot){
+        carry(this.shooter.id,this.release,this.start.clone(),this.header?.3:.75);if(!this.tackle)return;
+        // The tackler gets to the ball he has poked away, takes it on and gives it to the man who came for it.
+        const R=this.relay,W=this.winner,s=W.strikes.at(-1),first=toe(W,R.reach);legs.push({t0:this.release,t1:R.reach,a:this.start,b:first,slows:this.tackle.manner==='slide'?1.8:1.2});W.taps.push({at:R.reach,ball:first.clone(),foot:toe.foot});ball=first;from=R.reach;
+        carry(W.id,R.pass,s?.ball,.5);const to=toe(R.mate,R.at);legs.push({t0:from,t1:R.at,a:ball,b:to,slows:1.3});R.mate.taps.push({at:R.at,ball:to.clone(),foot:toe.foot,soft:true});ball=to;from=R.at;carry(R.mate.id,this.arrive+4.8);return;
+      }
       if(m.source===m.receiver){if(m.source)carry(m.source,next.begin);return}
       const s0=this.by.get(m.source)?.strikes.find(q=>q.at===m.release&&q.spot);if(s0){ball=s0.ball.clone();legs.push({t0:from,t1:m.release,a:ball,b:ball})}
       else if(m.source){const s=this.by.get(m.source)?.strikes.find(q=>q.at===m.release);carry(m.source,m.release,s?.ball,.55)}
@@ -453,8 +543,8 @@ class Script{
       if(t.joy){const [f,l]=L.moves.Star_ID;acts.push({at:on(this.arrive+3.1),end:on(this.arrive+3.1+l/L.fps-.1),frame:f,rate:1,mirror:false,blend:9})}
       t.track=L.follow(t.path,D,acts.sort((a,b)=>a.at-b.at),t.number??0);
       // Who speeds up leans into it, who runs a bend leans inwards. The captured moves have some of that already, the plain stride none.
-      const T=t.track.map((k,i)=>{const p=t.path[i],a=t.path[Math.max(0,i-4)],b=t.path[Math.min(t.path.length-1,i+4)],s=Math.sin(p.heading),c=Math.cos(p.heading),x=(b.vx-a.vx)/.4,z=(b.vz-a.vz)/.4,w=k.act||t.keeper?0:step(1.6,3.6,p.pace)*(k.run?1:.35)/9.81;const side=x*c-z*s,fro=x*s+z*c;return [clamp(side*w*.8,-.3,.3),clamp(fro*w*.6,-.14,.2),k.act||t.keeper||p.style?0:clamp(side/6,-1,1)*step(1,2.6,p.pace),k.act||t.keeper||p.style?0:step(2,6,-fro)*step(.8,2.4,p.pace)]});
-      t.tilt=T.map((_,i)=>{const o=[0,0,0,0];let sum=0;for(let j=-6;j<=6;j++){const w=Math.exp(-j*j/14),v=T[clamp(i+j,0,T.length-1)];for(let c=0;c<4;c++)o[c]+=v[c]*w;sum+=w}return o.map(v=>v/sum)});
+      const T=t.track.map((k,i)=>{const p=t.path[i],a=t.path[Math.max(0,i-4)],b=t.path[Math.min(t.path.length-1,i+4)],s=Math.sin(p.heading),c=Math.cos(p.heading),x=(b.vx-a.vx)/.4,z=(b.vz-a.vz)/.4,w=k.act||t.keeper?0:step(1.6,3.6,p.pace)*(k.run?1:.35)/9.81;const side=x*c-z*s,fro=x*s+z*c;return [clamp(side*w*.8,-.3,.3),clamp(fro*w*.6,-.14,.2),k.act||t.keeper||p.style?0:clamp(side/6,-1,1)*step(1,2.6,p.pace),k.act||t.keeper||p.style?0:step(2,6,-fro)*step(.8,2.4,p.pace),p.ready??0,k.run||t.keeper||p.style||t.deeds.some(d=>i>=d.at-4&&i<=d.end+4)?0:k.act?.6:lerp(.55,1,step(.4,1.2,p.pace))]});
+      t.tilt=T.map((_,i)=>{const o=[0,0,0,0,0,0];let sum=0;for(let j=-6;j<=6;j++){const w=Math.exp(-j*j/14),v=T[clamp(i+j,0,T.length-1)];for(let c=0;c<6;c++)o[c]+=v[c]*w;sum+=w}return o.map(v=>v/sum)});
     }
     this.touches();this.guard();
   }
@@ -482,16 +572,21 @@ class Script{
   at(t,time){const i=clamp((time-this.begin)/.05,0,t.path.length-1.001),a=t.path[Math.floor(i)],b=t.path[Math.floor(i)+1],k=i%1;return {ax:lerp(a.ax,b.ax,k),az:lerp(a.az,b.az,k),x:lerp(a.x,b.x,k),z:lerp(a.z,b.z,k),speed:lerp(a.speed,b.speed,k),heading:lerp(a.heading,b.heading,k)}}
   // The shot's way through the air.
   way(time){const u=clamp((time-this.release)/this.flight,0,1),p=this.start.clone().lerp(this.end,u),x=this.end.x-this.start.x,z=this.end.z-this.start.z,l=Math.hypot(x,z)||1,b=Math.sin(Math.PI*u);p.y+=b*this.rise;p.x-=z/l*b*this.curl*Math.sign(x||1);p.z+=x/l*b*this.curl;return p}
+  // From touch to touch: rolling and slowing, or through the air.
+  played(time){const l=this.legs.findLast(q=>time>=q.t0)??this.legs[0],u=clamp((time-l.t0)/Math.max(.01,l.t1-l.t0),0,1),k=l.air===undefined?1-(1-u)**(l.slows??1.7):u,p=l.a.clone().lerp(l.b,k);p.y+=4*u*(1-u)*(l.air??0);return p}
   ball(time,rough=false){
     if(time>=this.release){
       const u=(time-this.release)/this.flight,p=this.way(time);
-      // Poked away it soon slows on the grass and lies there.
-      if(this.tackle){const v=1-(1-clamp(u,0,1))**2;return this.start.clone().lerp(this.end,v).setY(.11+Math.sin(clamp(u*2.2,0,1)*Math.PI)*.12)}
+      // Won in a tackle: poked away, picked up and passed on.
+      if(this.tackle){
+        const i=clamp((time-this.release)/.05,0,this.loose.length-1.001),a=this.loose[Math.floor(i)],b=this.loose[Math.floor(i)+1],k=i%1;
+        return rough||!this.legs?V3(lerp(a[0],b[0],k),.11,lerp(a[1],b[1],k)):this.played(time).add(V3(0,Math.sin(clamp((time-this.release)*1.6,0,1)*Math.PI)*.12,0));
+      }
       if(this.kind==='save'&&time>this.meet){const s=time-this.meet,m=this.way(this.meet),side=Math.sign(this.end.z-34)||1;return V3(m.x-s*2.4,Math.max(.11,m.y+1.7*s-4.9*s*s),m.z+side*s*6)}
       if(u>1){const s=time-this.arrive;if(this.kind==='goal'){p.y=Math.max(.11,this.end.y-3.4*s*s);p.x-=Math.min(.55,s*.8)}else{p.x+=s*13;p.y=Math.max(.11,this.end.y+.6*s-4.9*s*s)}}
       return p;
     }
-    if(!rough&&this.legs){const l=this.legs.findLast(q=>time>=q.t0)??this.legs[0],u=clamp((time-l.t0)/Math.max(.01,l.t1-l.t0),0,1),k=l.air===undefined?1-(1-u)**1.7:u,p=l.a.clone().lerp(l.b,k);p.y+=4*u*(1-u)*(l.air??0);return p}
+    if(!rough&&this.legs)return this.played(time);
     const m=this.moves.findLast(q=>time>=q.begin)??this.moves[0];
     const foot=id=>{const t=this.by.get(id);if(!t)return null;const p=this.spline(t,time);return V3(p[0],.11,p[1])};
     const spot=q=>V3(q[0],.11,q[1]);
@@ -684,7 +779,7 @@ export class MatchFilm{
       model.traverse(o=>{if(o.isMesh&&o.material.userData.skin)skin=o.material.userData.skin});
       model.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;if(o.material.name==='Kit')o.material=dress(o.material,t,skin)});
       
-      root.scale.setScalar(.985+noise(t.number,t.side+7)*.06);this.scene.add(root);return {t,root,straight:['Left','Right'].map(n=>model.getObjectByName(n+'ForeArm').quaternion.clone()),joints:this.moves.bones.map(n=>model.getObjectByName(n)),body0:{},legs:['Left','Right'].map(n=>({up:model.getObjectByName(n+'UpLeg'),low:model.getObjectByName(n+'Leg'),foot:model.getObjectByName(n+'Foot'),toe:model.getObjectByName(n+'ToeBase')})),undo:[],fingers:this.fingers(model),arms:['Left','Right'].map(n=>['Arm','ForeArm','Hand'].map(k=>model.getObjectByName(n+k))),body:{spine:['Spine','Spine1','Spine2'].map(n=>model.getObjectByName(n)).filter(Boolean),neck:model.getObjectByName('Neck'),head:model.getObjectByName('Head')},bones:{feet:['LeftFoot','RightFoot','LeftLeg','RightLeg','LeftHand','RightHand','Hips','Head'].map(n=>model.getObjectByName(n)).filter(Boolean),hands:['LeftHand','RightHand'].map(n=>model.getObjectByName(n)),hips:model.getObjectByName('Hips'),head:model.getObjectByName('Head')}};
+      root.scale.setScalar(.985+noise(t.number,t.side+7)*.06);this.scene.add(root);root.updateMatrixWorld(true);const skull=model.getObjectByName('Head').getWorldQuaternion(new T.Quaternion()).invert();return {t,root,face:V3(0,0,1).applyQuaternion(skull),crown:V3(0,1,0).applyQuaternion(skull),straight:['Left','Right'].map(n=>model.getObjectByName(n+'ForeArm').quaternion.clone()),joints:this.moves.bones.map(n=>model.getObjectByName(n)),body0:{},legs:['Left','Right'].map(n=>({up:model.getObjectByName(n+'UpLeg'),low:model.getObjectByName(n+'Leg'),foot:model.getObjectByName(n+'Foot'),toe:model.getObjectByName(n+'ToeBase')})),undo:[],fingers:this.fingers(model),arms:['Left','Right'].map(n=>['Arm','ForeArm','Hand'].map(k=>model.getObjectByName(n+k))),body:{spine:['Spine','Spine1','Spine2'].map(n=>model.getObjectByName(n)).filter(Boolean),neck:model.getObjectByName('Neck'),head:model.getObjectByName('Head')},bones:{feet:['LeftFoot','RightFoot','LeftLeg','RightLeg','LeftHand','RightHand','Hips','Head'].map(n=>model.getObjectByName(n)).filter(Boolean),hands:['LeftHand','RightHand'].map(n=>model.getObjectByName(n)),hips:model.getObjectByName('Hips'),head:model.getObjectByName('Head')}};
     });
     const c=this.boardCanvas.getContext('2d'),A='#'+kits[this.script.attack];c.fillStyle='#0a0f18';c.fillRect(0,0,1024,64);c.font='800 40px "Helvetica Neue",Arial';c.textBaseline='middle';
     c.fillStyle='#e9edf2';c.fillText('TOUCHLINE',40,34);c.fillStyle=A;c.fillRect(330,0,360,64);c.fillStyle=lum(kits[this.script.attack])>.5?'#10151f':'#ffffff';c.fillText('TOUCHLINE',392,34);c.fillStyle='#8fa0b3';c.fillText('TOUCHLINE',740,34);this.boardMap.needsUpdate=true;this.lens.uniforms.tint.value.set(A).convertLinearToSRGB();
@@ -746,7 +841,11 @@ export class MatchFilm{
     // A full strike: he falls away over the standing leg, the arm on that side thrown wide as the leg goes back and swept
     // across as it comes through, and the boot carries on up after the ball.
     const hit=p.t.strikes.find(v=>v.name==='drive'&&Math.abs(v.at-time)<1);
+    const lean=S.tackle?.manner==='body'&&(p.t===S.winner||p.t===S.shooter)?step(S.release-1,S.release-.45,time)*(1-step(S.release+.75,S.release+1.15,time)):0;
+    let near=0;if(lean>0){const o=S.at(p.t===S.winner?S.shooter:S.winner,time);near=clamp(((o.x-q.x)*Math.cos(q.heading)-(o.z-q.z)*Math.sin(q.heading))*2.5,-1,1);x+=near*lean*(p.t===S.winner?.15:.1)}
     const turn=(bone,axis,a)=>{const w=still.identity();for(let b=bone.parent;b&&b!==p.root;b=b.parent)w.premultiply(b.quaternion);bone.quaternion.premultiply(spin.setFromAxisAngle(axis.applyQuaternion(w.invert()),a))};
+    // Shoulder to shoulder each has the near arm out to feel the other.
+    if(lean>0)p.arms.forEach(([a,l],k)=>{const e=k?-1:1,w=Math.max(0,near*e)*lean;turn(l,V3(-1,0,0),.8*w);turn(a,V3(0,0,e),.36*w)});
     // In the air he makes himself wide: elbows up and out for balance and room, shins tucked behind him.
     if(S.header&&(p.t===S.shooter||p.t.contest)){
       const me=p.t===S.shooter,u=time-S.release-(me?0:.12),up=step(-.42,-.12,u)*(1-step(.16,.5,u)),tuck=step(-.28,-.08,u)*(1-step(.06,.3,u));
@@ -768,13 +867,17 @@ export class MatchFilm{
     // Arms are what he keeps his balance with: out to the sides when he turns or brakes, the outer one further, and a
     // little away from the body with the ball at his feet. They come out at the shoulder and open at the elbow.
     if(p.t!==S.keeper&&p.act<.01){
-      const [bend,stop]=[2,3].map(c=>lerp(p.t.tilt[i][c],p.t.tilt[i+1][c],u-i)),ball=p.t.taps.reduce((m,v)=>Math.max(m,1-step(.5,1.1,Math.abs(v.at-time))),0),w=1-p.t.strikes.reduce((m,v)=>Math.max(m,1-step(.55,.9,Math.abs(v.at-time))),0);
-      p.arms.forEach(([up,low],k)=>{
-        const side=k?-1:1,out=(Math.abs(bend)*.42+Math.max(0,-bend*side)*.3+stop*.3+ball*.2+noise(p.t.number,17)*.07)*w*(p.t.track[Math.min(i,p.t.track.length-1)].act?0:1);if(out<.01)return;
+      const [bend,stop,ready,loose]=[2,3,4,5].map(c=>lerp(p.t.tilt[i][c],p.t.tilt[i+1][c],u-i)),ball=p.t.taps.reduce((m,v)=>Math.max(m,1-step(.5,1.1,Math.abs(v.at-time))),0),w=1-p.t.strikes.reduce((m,v)=>Math.max(m,1-step(.55,.9,Math.abs(v.at-time))),0);
+      p.arms.forEach(([up,low,hand],k)=>{
+        const side=k?-1:1,out=(Math.abs(bend)*.24+Math.max(0,-bend*side)*.24+stop*.18+ball*.16+ready*.3+noise(p.t.number,17)*.07)*w*(p.t.track[Math.min(i,p.t.track.length-1)].act?0:1);
         // About the line he faces, as seen from the hips; the elbow opens by half as much.
         const back=still.identity();for(let b=up.parent;b&&b!==p.root;b=b.parent)back.premultiply(b.quaternion);const axis=V3(0,0,side).applyQuaternion(back.invert());up.quaternion.premultiply(spin.setFromAxisAngle(axis,out));
-        low.quaternion.slerp(p.straight[k],Math.min(.45,out*.6));
+        // Nobody runs or shuffles about with straight arms: the elbows stay bent, hands in front of the hips.
+        const above=low.position.clone().applyQuaternion(up.quaternion),fore=hand.position.clone().applyQuaternion(low.quaternion).applyQuaternion(up.quaternion),lack=Math.max(0,lerp(.85,1.2,ready)+noise(p.t.number,k+19)*.2-above.angleTo(fore))*Math.max(ready,loose*.85)*Math.max(w,.65);
+        if(lack>.01){const A=above.normalize().applyQuaternion(back.invert());turn(low,A.cross(V3(-side*.45,.1,1).normalize()).normalize(),lack)}
       });
+      // Ready to go either way he bends forward from the hips.
+      if(ready>.01)p.body.spine.forEach(v=>turn(v,V3(1,0,0),ready*w*.3/p.body.spine.length));
     }
     p.root.position.set(q.x,0,q.z);p.root.rotation.set(0,q.heading,0,'YXZ');p.now=[q,p.act];
     // Hands are loose when he runs, clenched when he celebrates, spread for keepers and open arms.
@@ -786,9 +889,17 @@ export class MatchFilm{
     const watch=p.t.watch?.find(w=>time>w.from&&time<w.to);
     // A ball coming from behind is watched over the shoulder: trunk and head turn right round, always over the same one.
     const guard=!watch&&ball&&p.t.side!==S.attack&&p.t!==S.keeper&&!p.t.wall&&far<24;if(guard&&Math.abs(turn)<1.6)p.t.eye=Math.sign(turn)||1;
-    const round=guard&&Math.abs(turn)>1.8&&p.t.eye&&Math.sign(turn)!==p.t.eye?turn+p.t.eye*Math.PI*2:watch&&Math.abs(turn)>1.8&&Math.sign(turn)!==watch.side&&watch.side?turn+watch.side*Math.PI*2:turn,look=(watch?clamp(round,-2.15,2.15):guard?clamp(round,-1.75,1.75):clamp(turn,-1.2,1.2)*(1-step(2.1,2.7,Math.abs(turn))))*(1-act)*busy;p.look=(p.look??look)+clamp((look-(p.look??look))*.25,-.09,.09);
-    const down=(far<2.5?.16:0)*(1-act)*busy,bend=(bone,x,y)=>{p.undo.push([bone,bone.quaternion.clone()]);bone.quaternion.multiply(new T.Quaternion().setFromEuler(new T.Euler(x,y,0,'YXZ')))};
-    for(const v of B.spine)bend(v,0,p.look*.12);const nod=watch?Math.abs(p.look)*.13:0;bend(B.neck,down*.4+nod*.8,p.look*.22);bend(B.head,down*.6+nod,p.look*.26);
+    const round=guard&&Math.abs(turn)>1.8&&p.t.eye&&Math.sign(turn)!==p.t.eye?turn+p.t.eye*Math.PI*2:watch&&Math.abs(turn)>1.8&&Math.sign(turn)!==watch.side&&watch.side?turn+watch.side*Math.PI*2:turn,look=(watch?clamp(round,-2.15,2.15):guard?clamp(round,-1.75,1.75):clamp(turn,-1.2,1.2)*(1-step(2.1,2.7,Math.abs(turn))))*(1-act)*busy;p.look=(p.look??look)+clamp((look-(p.look??look))*.25,-.05,.05);
+    const down=.16*(1-step(1.8,3.6,far))*(1-act)*busy,bend=(bone,x,y)=>{p.undo.push([bone,bone.quaternion.clone()]);bone.quaternion.multiply(new T.Quaternion().setFromEuler(new T.Euler(x,y,0,'YXZ')))};
+    for(const v of B.spine)bend(v,0,clamp(p.look,-1,1)*.3/B.spine.length);const nod=watch?Math.abs(p.look)*.13:0;bend(B.neck,down*.4+nod*.8,p.look*.28);bend(B.head,down*.6+nod,p.look*.34);
+    // Whatever the body does, eyes stay level: the neck takes out the tilt of the trunk, and the chin neither drops nor points at the sky.
+    const calm=(1-act)*(1-.75*p.t.deeds.reduce((m,d)=>{const a=S.begin+d.at*.05,z=S.begin+d.end*.05;return Math.max(m,step(a-.45,a-.05,time)*(1-step(z,z+.45,time)))},0))*(p.t===S.shooter&&S.header?1-step(-.8,-.5,time-S.release)*(1-step(.6,.9,time-S.release)):1)*(p.t.joy?1-step(.3,.8,time-S.arrive):1);
+    if(calm>.01){
+      p.root.updateMatrixWorld(true);const now=B.head.getWorldQuaternion(new T.Quaternion()),f=p.face.clone().applyQuaternion(now),u=p.crown.clone().applyQuaternion(now),yaw=Math.atan2(f.x,f.z),pitch=Math.asin(clamp(f.y,-1,1));
+      const high=ball?clamp(Math.atan2(ball.y-1.65,Math.max(1,far)),lerp(-.5,-.22,step(1.6,3.6,far)),.3):-.04,tip=lerp(pitch*.25,high,.75),basis=(f,u)=>{const r=u.clone().cross(f).normalize();return new T.Matrix4().makeBasis(r,f.clone().cross(r),f)};
+      const F=V3(Math.sin(yaw)*Math.cos(tip),Math.sin(tip),Math.cos(yaw)*Math.cos(tip)),U=u.clone().multiplyScalar(.18).add(V3(0,.82,0)),fix=new T.Quaternion().setFromRotationMatrix(basis(F,U).multiply(basis(f,u).transpose()));
+      for(const [bone,k] of [[B.neck,.45],[B.head,.55]]){const w=bone.parent.getWorldQuaternion(new T.Quaternion());p.undo.push([bone,bone.quaternion.clone()]);bone.quaternion.premultiply(w.clone().invert().multiply(new T.Quaternion().slerp(fix,k*calm)).multiply(w));bone.updateMatrixWorld(true)}
+    }
     // A header is struck with the forehead: the trunk arches back, then whips through.
     if(p.t===S.shooter&&S.header){const u=time-S.release,k=step(-.45,-.12,u)*(1-step(-.1,.02,u))*-.2+step(-.09,.02,u)*(1-step(.08,.4,u))*.22;for(const v of B.spine)bend(v,k,0);bend(B.neck,k*.8,0);
       // The captured jumper looks straight up; he meets the ball with the brow, eyes on it.
@@ -913,7 +1024,7 @@ export class MatchFilm{
   }
   // Every blade has its own moment, way and speed, so any time of the film can be drawn on its own.
   dust(S,time){
-    const o=this.speck??=new T.Object3D(),T0=S.tackle,w=T0?T0.way:[S.run?.[0]??1,S.run?.[1]??0],on=!S.header;
+    const o=this.speck??=new T.Object3D(),T0=S.tackle,w=T0?T0.way:[S.run?.[0]??1,S.run?.[1]??0],on=!S.header&&(!T0||T0.manner==='slide');
     for(let i=0;i<this.bits.count;i++){
       const r=k=>noise(i+3,k+S.release),born=S.release+(T0?-.42+r(1)*1.0:-.05+r(1)*.05),t=time-born,life=on&&(T0||i<110)?t:-1;let x=0,y=-1,z=0;
       if(life>0){
