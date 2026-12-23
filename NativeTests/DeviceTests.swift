@@ -1,5 +1,6 @@
 import XCTest
 import CryptoKit
+import JavaScriptCore
 import Combine
 import SpriteKit
 import SwiftUI
@@ -336,6 +337,62 @@ final class DeviceTests:XCTestCase {
         await store.checkPolicyUpdate()
         XCTAssertEqual(try Runtime(policy: try Database(url: url).get(LeagueStore.policyKey, as: String.self)).policyVersion, bundled + 1)
         XCTAssertEqual(try Runtime(policy: #"{"format":1}"#).policyVersion, bundled)
+    }
+
+    func testNetsMultiplyTheSameInsideAndOutsideJavaScript() throws {
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "net", withExtension: "js", subdirectory: "Film"))
+        let source = try String(contentsOf: url, encoding: .utf8)
+        let work = #"""
+        (()=>{let seed=3;const rnd=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648-.5},letters='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+        const w=(r,c)=>{let bits='';for(let i=0;i<r*c;i++){const v=Math.floor(rnd()*60000)&65535;bits+=(v&255).toString(2).padStart(8,'0')+(v>>8).toString(2).padStart(8,'0')}while(bits.length%6)bits+='0';let data='';for(let i=0;i<bits.length;i+=6)data+=letters[parseInt(bits.slice(i,i+6),2)];return {shape:[r,c],scale:3e-5,data}};
+        const net=Net.compile({format:1,inputs:{player:40},outputs:['y'],weights:{a:w(40,32),b:w(1,32),c:w(32,4),q:w(32,16),o:w(16,32)},steps:[{op:'dense',in:'player',w:'a',b:'b',act:'relu',out:'h'},{op:'attend',in:'h',wq:'q',wk:'q',wv:'q',wo:'o',heads:2,out:'t'},{op:'dense',in:'t',w:'c',out:'y'}]});
+        const x=Net.value(22,40);x.a.forEach((_,i)=>{x.a[i]=i%7?rnd()*3:0});let out;for(let i=0;i<20;i++)out=net.run({player:x}).y;return (typeof netTimes)+' '+Array.from(out.a).join()})()
+        """#
+        let results = try [true, false].map { native -> String in
+            let js = try XCTUnwrap(JSContext())
+            if native { NetMaths.install(js) }
+            js.evaluateScript(source)
+            let value = js.evaluateScript(work)
+            XCTAssertNil(js.exception)
+            return try XCTUnwrap(value?.toString())
+        }
+        XCTAssertTrue(results[0].hasPrefix("function "))
+        XCTAssertTrue(results[1].hasPrefix("undefined "))
+        XCTAssertEqual(results[0].dropFirst(9), results[1].dropFirst(10))
+        XCTAssertFalse(results[0].contains("NaN"))
+    }
+
+    @MainActor func testLearnedFilmFilesAreVerifiedStoredAndTakenBack() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".sqlite")
+        let clean = { try? FileManager.default.removeItem(at: LearnedFilm.folder); UserDefaults.standard.removeObject(forKey: "film.body.json") }
+        clean()
+        defer { clean(); try? FileManager.default.removeItem(at: url) }
+        let hex = { (data: Data) in SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+        final class Server { var version = 1; var body = Data("{}".utf8); var hash: String? }
+        let server = Server()
+        var sources = MatchStartSources()
+        sources.policyManifest = { ModelManifest(film: ["body.json": .init(version: server.version, sha256: server.hash ?? hex(server.body), url: URL(string: "https://example.invalid/Models/film-body-1.json")!)]) }
+        sources.download = { _ in server.body }
+        let store = LeagueStore(databaseURL: url, matchSources: sources)
+        store.activateForMatchTest()
+        XCTAssertNil(LearnedFilm.read("body.json"))
+        await store.checkPolicyUpdate()
+        XCTAssertNil(store.modelUpdateIssue)
+        XCTAssertEqual(LearnedFilm.read("body.json"), Data("{}".utf8))
+        // Another hash, or more than a film file may have: the last good one stays.
+        server.version = 2; server.body = Data("[]".utf8); server.hash = hex(Data())
+        await store.checkPolicyUpdate()
+        XCTAssertEqual(store.modelUpdateIssue, "body.json 2")
+        server.hash = nil; server.body = Data(count: LearnedFilm.files["body.json"]! + 1)
+        await store.checkPolicyUpdate()
+        XCTAssertEqual(LearnedFilm.read("body.json"), Data("{}".utf8))
+        XCTAssertEqual(LearnedFilm.version("body.json"), 1)
+        // An empty file goes back to what the app came with.
+        server.version = 3; server.body = Data()
+        await store.checkPolicyUpdate()
+        XCTAssertNil(LearnedFilm.read("body.json"))
+        XCTAssertEqual(LearnedFilm.version("body.json"), 3)
+        XCTAssertNil(LearnedFilm.read("../secrets"))
     }
 
     @MainActor func testPlayersCarryTheirRatingAndNewerRatingsAreDownloaded() async throws {
@@ -787,6 +844,29 @@ final class DeviceTests:XCTestCase {
         XCTAssertEqual(MatchMomentCursor.result(score:[0,2],managedSide:0),"loss")
         XCTAssertEqual(MatchMomentCursor.result(score:[1,1],managedSide:0),"draw")
         XCTAssertEqual(MatchMomentCursor.result(score:[1,0],managedSide:nil),"full")
+    }
+    func testFilmsOfGoodDefendingNeedDangerAndTheMovementItself() {
+        func won(_ kind:String,_ ownX:Int?,_ move:String?=nil)->MatchEvent {
+            MatchEvent(id:1,side:0,time:300,half:1,minute:6,added:0,kind:kind,a:"back",b:"striker",move:move,ownX:ownX)
+        }
+        XCTAssertEqual(PitchCue(won("tackle",18)),.tackle)
+        XCTAssertNil(PitchCue(won("tackle",60)));XCTAssertNil(PitchCue(won("tackle",nil)))
+        XCTAssertEqual(PitchCue(won("intercept",6)),.tackle)
+        XCTAssertNil(PitchCue(won("intercept",30)));XCTAssertNil(PitchCue(won("intercept",6,"recovery")))
+        func move(_ source:String,_ receiver:String,_ metres:Double)->Movement {
+            Movement(begin:0,end:3,travel:2,delay:0,from:[],to:[],ballFrom:Point2(x:80,y:30),ballTo:Point2(x:80+metres,y:30),sourceID:source,receiverID:receiver)
+        }
+        let kits=["FFFFFF","000000"]
+        XCTAssertNotNil(FilmClip(event:won("tackle",18),recent:[move("striker","back",7)],kits:kits,build:true))
+        XCTAssertNil(FilmClip(event:won("tackle",18),recent:[move("striker","winger",7)],kits:kits,build:true))
+        XCTAssertNotNil(FilmClip(event:won("intercept",6),recent:[move("striker","back",15)],kits:kits,build:true))
+        XCTAssertNil(FilmClip(event:won("intercept",6),recent:[move("striker","back",40)],kits:kits,build:true))
+        // A skill is filmed only while the same man keeps the ball.
+        var skill=MatchEvent(id:2,side:0,time:300,half:1,minute:6,added:0,kind:"carry",a:"winger",b:"back",move:"takeOn")
+        XCTAssertNil(FilmClip(event:skill,recent:[move("winger","winger",7)],kits:kits,build:true))
+        skill.trick="roulette"
+        XCTAssertNotNil(FilmClip(event:skill,recent:[move("winger","winger",7)],kits:kits,build:true))
+        XCTAssertNil(FilmClip(event:skill,recent:[move("winger","striker",7)],kits:kits,build:true))
     }
     func testInjuryAndImmediateReplacementShareOneGraphicAndKeepBothLogEntries() {
         let kickoff = MatchEvent(id:0,side:0,time:0,half:1,minute:1,added:0,kind:"kickoff",a:"a",b:nil)

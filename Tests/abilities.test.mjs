@@ -54,3 +54,10 @@ test('a level-5 policy may set the centring, inside its bounds',()=>{
   assert.equal(Engine.withPolicy(base,{...policy,ability:{skill:{DF:{pass:2}}}}),null);
   assert.equal(Engine.withPolicy(base,{...policy,requires:Engine.policyLevel+1}),null);
 });
+
+test('a policy with its own defensive block keeps every part of it, pressing included',()=>{
+  const base={...model,processModel:{...model.processModel,selfPlay:{version:1}}};
+  const {block}=model.defenceModel;assert.ok(block.press);
+  const policy={format:1,version:2,requires:5,engine:{shotScale:.7},defence:{block}};
+  assert.deepEqual(Engine.withPolicy(base,policy).defenceModel.block,block);
+});
