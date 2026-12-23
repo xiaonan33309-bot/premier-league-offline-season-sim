@@ -34,7 +34,7 @@ struct FilmClip: Encodable, Identifiable {
     /// The film is on screen (its first picture has been drawn).
     @Published private(set) var showing = false
     /// A corner picture beside the running match, on the side away from the ball.
-    private(set) var small = false
+    @Published private(set) var small = false
     private(set) var left = false
     @Published private(set) var web: WKWebView?
     private var ready = false
@@ -83,6 +83,10 @@ struct FilmClip: Encodable, Identifiable {
             self.stop()
         }
         return true
+    }
+    /// Play is on again: a film that fills the pitch goes on in the corner, so nothing live is hidden.
+    func shrink() {
+        if clip != nil, !small { small = true }
     }
     func stop() {
         limit?.cancel()
@@ -170,6 +174,7 @@ struct FilmOverlay: ViewModifier {
                     .opacity(stage.showing ? 1 : 0)
                     .allowsHitTesting(stage.showing)
                     .animation(.easeInOut(duration: 0.25), value: stage.showing)
+                    .animation(.easeInOut(duration: 0.25), value: stage.small)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(league.tr("跳过","Skip","スキップ"))
                     .accessibilityAddTraits(.isButton)

@@ -97,6 +97,8 @@ final class PitchScene:SKScene{
         // Holding the drawn time keeps players from stepping back and forth.
         let behind=shown-game.elapsed
         if playbackRate>0,behind>0,behind<1 {elapsed=shown} else {elapsed=game.elapsed}
+        // A jump to another moment leaves no kick behind: the ball starts from that moment's own positions.
+        if behind>=1 || -behind>max(4,rate) {touch=nil;launch=nil;rolling = .zero}
         stamp=now
         let colors=game.teams.map(\.kit)
         if kits != colors{players.removeAllChildren();markers.removeAll();shirtByPlayer.removeAll();shirtTextures.removeAll();targets.removeAll();velocities.removeAll();kits=colors}

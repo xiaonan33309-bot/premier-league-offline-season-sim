@@ -2232,7 +2232,7 @@ function action(s){
   const active=loc(s.owner);
   if(active&&!s.restart){active.x=target.x;active.y=target.y}
   if(carrier&&last!==s.owner){carrier.x=ball.x;carrier.y=ball.y}
-  setMotion(s,points,target,start,start+dt,travel,firstOwner);if(s.marker)delete s.marker;s.next=start+dt;
+  setMotion(s,points,target,start,start+dt,travel,firstOwner);s.next=start+dt;
   if(offsideReceiver){
     s.motion.receiverID=offsideReceiver;
     s.motion.delay=dt-s.motion.travel;
@@ -2248,6 +2248,8 @@ function action(s){
     // A corner comes from the flag, wherever the ball went out.
     if(flag)s.motion.ballFrom=flag;
   }
+  // The man who marks a corner's target belongs to this movement alone.
+  delete s.marker;
   pitchMotion(s);
   s.deadAfter=s.rulesVersion===2?dead:dead||random(s)<.065;
   const touch=s.pendingCard?dt:clamp(Math.ceil(s.motion.delay+s.motion.travel),1,dt);
@@ -2516,7 +2518,7 @@ function withPolicy(base,policy){
   if(sp?.corner&&['cross','wide','tackle'].some(k=>sp.corner[k]!==undefined&&!(sp.corner[k]>=0&&sp.corner[k]<=.9)))return null;
   const playTypes=Object.keys(tactics).length?{...base.playTypes,tactics:{...base.playTypes.tactics,...tactics}}:base.playTypes;
   const selfPlay={...(pm.selfPlay||{}),version:policy.version,trainedAt:typeof policy.trainedAt==='string'?policy.trainedAt.slice(0,10):undefined,downloaded:true};
-  return {...base,...(playTypes?{playTypes}:{}),...(sp?{setPieces:{...base.setPieces,corner:{...sp.corner,roles:{...sp.corner.roles},...(sp.corner.finish?{finish:{...sp.corner.finish}}:{})},freeKick:{bands:[...sp.freeKick.bands],direct:[...sp.freeKick.direct],xg:{...sp.freeKick.xg}}}}:{}),...(block?{defenceModel:{...base.defenceModel,block:{follow:{...block.follow},pull:{...block.pull},...(block.floor?{floor:{...block.floor}}:{}),...(block.push?{push:{...block.push}}:{}),...(block.box?{box:{...block.box}}:{}),...(block.track?{track:{...block.track}}:{}),...(block.screen?{screen:{...block.screen}}:{})}}}:{}),
+  return {...base,...(playTypes?{playTypes}:{}),...(sp?{setPieces:{...base.setPieces,corner:{...sp.corner,roles:{...sp.corner.roles},...(sp.corner.finish?{finish:{...sp.corner.finish}}:{})},freeKick:{bands:[...sp.freeKick.bands],direct:[...sp.freeKick.direct],xg:{...sp.freeKick.xg}}}}:{}),...(block?{defenceModel:{...base.defenceModel,block:{follow:{...block.follow},pull:{...block.pull},...(block.floor?{floor:{...block.floor}}:{}),...(block.push?{push:{...block.push}}:{}),...(block.box?{box:{...block.box}}:{}),...(block.track?{track:{...block.track}}:{}),...(block.screen?{screen:{...block.screen}}:{}),...(block.press?{press:{...block.press}}:{})}}}:{}),
     ...(ab?{abilityModel:{...base.abilityModel,...(ab.centre!==undefined?{centre:ab.centre}:{}),...(ab.centreSkill!==undefined?{centreSkill:ab.centreSkill}:{}),...(ab.basis!==undefined?{basis:ab.basis}:{}),...(ab.skill?{skill:structuredCloneSkill(ab.skill)}:{})}}:{}),
     ...(ie?{instructionEffects:{...base.instructionEffects,...ie}}:{}),
     ...(l9.variance?{matchVariance:{version:1,...l9.variance}}:{}),
