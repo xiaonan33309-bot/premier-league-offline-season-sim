@@ -1613,9 +1613,11 @@ function sortNear(list){
   for(const p of list){p.men=[];p.mates=[]}
   for(const p of list)for(const o of list)if(o!==p&&!o.keeper){
     const same=p.side===o.side,q=same?o.at:{x:105-o.at.x,y:68-o.at.y,vx:-o.at.vx,vy:-o.at.vy},into=same?p.mates:p.men;
-    into.push({x:q.x,y:q.y,vx:q.vx,vy:q.vy,d:Math.hypot(q.x-p.at.x,q.y-p.at.y)});
+    const dx=q.x-p.at.x,dy=q.y-p.at.y,d=Math.sqrt(dx*dx+dy*dy);if(into.length===3&&d>=into[2].d)continue;
+    // The three nearest, in order.
+    let i=into.length<3?into.length:2;for(;i>0&&into[i-1].d>d;i--)into[i]=into[i-1];
+    into[i]={x:q.x,y:q.y,vx:q.vx,vy:q.vy,d};
   }
-  for(const p of list){p.men.sort((a,b)=>a.d-b.d);p.mates.sort((a,b)=>a.d-b.d)}
 }
 const minuteOf=s=>(s.half===1?0:45)+s.inHalf/60;
 function learnedMoves(s,net,players,{balls,line,side,since,lands,second,m,mirrors}){

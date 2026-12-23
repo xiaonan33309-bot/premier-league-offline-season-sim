@@ -1,5 +1,6 @@
 import XCTest
 import CryptoKit
+import JavaScriptCore
 import Combine
 import SpriteKit
 import SwiftUI
@@ -331,6 +332,29 @@ final class DeviceTests:XCTestCase {
         await store.checkPolicyUpdate()
         XCTAssertEqual(try Runtime(policy: try Database(url: url).get(LeagueStore.policyKey, as: String.self)).policyVersion, bundled + 1)
         XCTAssertEqual(try Runtime(policy: #"{"format":1}"#).policyVersion, bundled)
+    }
+
+    func testNetsMultiplyTheSameInsideAndOutsideJavaScript() throws {
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "net", withExtension: "js", subdirectory: "Film"))
+        let source = try String(contentsOf: url, encoding: .utf8)
+        let work = #"""
+        (()=>{let seed=3;const rnd=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648-.5},letters='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+        const w=(r,c)=>{let bits='';for(let i=0;i<r*c;i++){const v=Math.floor(rnd()*60000)&65535;bits+=(v&255).toString(2).padStart(8,'0')+(v>>8).toString(2).padStart(8,'0')}while(bits.length%6)bits+='0';let data='';for(let i=0;i<bits.length;i+=6)data+=letters[parseInt(bits.slice(i,i+6),2)];return {shape:[r,c],scale:3e-5,data}};
+        const net=Net.compile({format:1,inputs:{player:40},outputs:['y'],weights:{a:w(40,32),b:w(1,32),c:w(32,4),q:w(32,16),o:w(16,32)},steps:[{op:'dense',in:'player',w:'a',b:'b',act:'relu',out:'h'},{op:'attend',in:'h',wq:'q',wk:'q',wv:'q',wo:'o',heads:2,out:'t'},{op:'dense',in:'t',w:'c',out:'y'}]});
+        const x=Net.value(22,40);x.a.forEach((_,i)=>{x.a[i]=i%7?rnd()*3:0});let out;for(let i=0;i<20;i++)out=net.run({player:x}).y;return (typeof netTimes)+' '+Array.from(out.a).join()})()
+        """#
+        let results = try [true, false].map { native -> String in
+            let js = try XCTUnwrap(JSContext())
+            if native { NetMaths.install(js) }
+            js.evaluateScript(source)
+            let value = js.evaluateScript(work)
+            XCTAssertNil(js.exception)
+            return try XCTUnwrap(value?.toString())
+        }
+        XCTAssertTrue(results[0].hasPrefix("function "))
+        XCTAssertTrue(results[1].hasPrefix("undefined "))
+        XCTAssertEqual(results[0].dropFirst(9), results[1].dropFirst(10))
+        XCTAssertFalse(results[0].contains("NaN"))
     }
 
     @MainActor func testLearnedFilmFilesAreVerifiedStoredAndTakenBack() async throws {

@@ -32,9 +32,13 @@ function weight(w,name){
   for(let i=0;i<a.length;i++)a[i]=((b[2*i]|b[2*i+1]<<8)<<16>>16)*w.scale;
   return {n:r,d:c,a};
 }
+// The app multiplies outside JavaScript, which has no compiler there: the same sums in the same order
+// (NetMaths in Runtime.swift), so results are the same to the last bit.
+const app=typeof g.netTimes==='function'?g.netTimes:null;
 const value=(n,d)=>({n,d,a:new Float32Array(n*d)});
 function times(x,W,b,from=0){
   const y=value(x.n,W.d),d=W.d;
+  if(app&&app(x.a,x.n,x.d,from,W.a,W.n,d,b?b.a:null,y.a)===true)return y;
   for(let r=0;r<x.n;r++){
     const o=r*d;if(b)for(let j=0;j<d;j++)y.a[o+j]=b.a[j];
     for(let i=0;i<W.n;i++){const v=x.a[r*x.d+from+i];if(v===0)continue;const w=i*d;for(let j=0;j<d;j++)y.a[o+j]+=v*W.a[w+j]}

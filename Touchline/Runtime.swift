@@ -13,6 +13,7 @@ final class Runtime {
     init(policy: String? = nil,past: [String] = []) throws {
         guard let js = JSContext() else { throw GameError.message("javascript") }
         context = js
+        NetMaths.install(js)
         let model = try JSONSerialization.jsonObject(with:Data(Self.resource("model","json").utf8))
         bundledModel = model
         js.evaluateScript(try Self.netRunner())
@@ -66,6 +67,7 @@ final class Runtime {
     nonisolated static func forecast(_ snapshots:[String:String],policies:[String]=[]) throws -> [String:Double] {
         try Task.checkCancellation()
         guard let js=JSContext() else{throw GameError.message("javascript")}
+        NetMaths.install(js)
         js.evaluateScript(try netRunner())
         for file in ["engine","device"] {js.evaluateScript(try resource(file,"js"))}
         let model=try JSONSerialization.jsonObject(with:Data(resource("model","json").utf8))
@@ -116,6 +118,52 @@ final class Runtime {
             _=RunLoop.current.run(mode:.default,before:Date(timeIntervalSinceNow:0.005))
         }
         guard let result else{throw GameError.message("parquet")};return try result.get()
+    }
+}
+/// The matrix product of Film/net.js, which would be slow in JavaScript without its compiler. It adds in the
+/// same order with the same rounding, so a match runs the same to the last bit with or without it.
+enum NetMaths {
+    static func install(_ js:JSContext) {
+        guard let context=js.jsGlobalContextRef else{return}
+        let name=JSStringCreateWithUTF8CString("netTimes")
+        defer{JSStringRelease(name)}
+        // netTimes(x,rows,width,from,weights,inputs,outputs,offsets or null,result) -> true when done
+        let function=JSObjectMakeFunctionWithCallback(context,name){context,_,_,count,arguments,_ in
+            let no=JSValueMakeBoolean(context,false)
+            guard let context,count==9,let arguments else{return no}
+            func floats(_ i:Int)->UnsafeMutableBufferPointer<Float>? {
+                guard let value=arguments[i],JSValueGetTypedArrayType(context,value,nil)==kJSTypedArrayTypeFloat32Array,
+                      let object=JSValueToObject(context,value,nil),let start=JSObjectGetTypedArrayBytesPtr(context,object,nil) else{return nil}
+                // The pointer is to the buffer; net.js never uses a part of one.
+                guard JSObjectGetTypedArrayByteOffset(context,object,nil)==0 else{return nil}
+                let length=JSObjectGetTypedArrayLength(context,object,nil)
+                return UnsafeMutableBufferPointer(start:start.assumingMemoryBound(to:Float.self),count:length)
+            }
+            func whole(_ i:Int)->Int {
+                let value=JSValueToNumber(context,arguments[i],nil)
+                return value>=0&&value<=1_000_000 ? Int(value):-1
+            }
+            let rows=whole(1),width=whole(2),from=whole(3),inputs=whole(5),outputs=whole(6)
+            guard let x=floats(0),let w=floats(4),let y=floats(8),rows>0,width>0,from>=0,inputs>0,outputs>0,from+inputs<=width,
+                  x.count==rows*width,w.count==inputs*outputs,y.count==rows*outputs else{return no}
+            var offsets:UnsafeMutableBufferPointer<Float>?
+            if !JSValueIsNull(context,arguments[7]) {
+                guard let b=floats(7),b.count==outputs else{return no}
+                offsets=b
+            }
+            for r in 0..<rows {
+                let out=y.baseAddress!+r*outputs
+                for j in 0..<outputs {out[j]=offsets?[j] ?? 0}
+                for i in 0..<inputs {
+                    let v=Double(x[r*width+from+i])
+                    if v==0 {continue}
+                    let row=w.baseAddress!+i*outputs
+                    for j in 0..<outputs {out[j]=Float(Double(out[j])+v*Double(row[j]))}
+                }
+            }
+            return JSValueMakeBoolean(context,true)
+        }
+        JSObjectSetProperty(context,JSContextGetGlobalObject(context),name,function,JSPropertyAttributes(kJSPropertyAttributeNone),nil)
     }
 }
 private extension Data {
