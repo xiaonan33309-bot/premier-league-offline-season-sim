@@ -355,8 +355,8 @@ class Script{
       const set=(this.scene==='freeKick'||this.scene==='penalty')?1-step(this.release+.05,this.release+.5,time):this.scene==='corner'?1-step(this.moves.at(-2).release+.2,this.moves.at(-2).release+1.1,time):0;
       if(set>0&&this.scene==='freeKick'){
         // From where the main camera stands: the angle that takes in the taker's run-up and the far post.
-        const a=Math.atan2(this.start.x-3.4-68,this.start.z+21.5),b=Math.atan2(105.5-68,37.7+21.5),far=(Math.hypot(this.start.x-68,this.start.z+21.5)+Math.hypot(37,55.5))/2,m=(a+b)/2;
-        gx=lerp(gx,68+Math.sin(m)*far,set);gz=lerp(gz,-21.5+Math.cos(m)*far,set);gw=lerp(gw,Math.max(17,2*Math.tan(Math.abs(b-a)/2)*far*1.12),set);
+        const o=this.at(this.shooter,this.begin),a=Math.min(Math.atan2(this.start.x-3.4-68,this.start.z+21.5),Math.atan2(o.x-.8-68,o.z+21.5)),b=Math.atan2(105.5-68,37.7+21.5),far=(Math.hypot(this.start.x-68,this.start.z+21.5)+Math.hypot(37,55.5))/2,m=(a+b)/2;
+        gx=lerp(gx,68+Math.sin(m)*far,set);const low=clamp((24-o.z)/10,0,1);gz=lerp(gz,lerp(-21.5+Math.cos(m)*far,o.z,.2*low),set);gw=lerp(gw,Math.max(17,2*Math.tan(Math.abs(b-a)/2)*far*(1.12+.14*low)),set);
       }else if(set>0){const corner=this.scene==='corner';gx=lerp(gx,corner?100:lerp(this.start.x,105,.42),set);gz=lerp(gz,corner?lerp(this.moves.at(-2).from[1],34,this.moves.at(-2).from[1]<34?.86:.5):lerp(this.start.z,34,.5),set);gw=lerp(gw,corner?25:clamp((105-this.start.x)*.7+9,17,30),set)}
       // After a tackle the picture opens up for the man who comes for the ball.
       if(this.tackle){const k=step(this.release+.6,this.relay.pass,time),q=this.at(this.relay.mate,time);gx=lerp(gx,(b.x+q.x)/2,k*.6);gz=lerp(gz,(b.z+q.z)/2,k*.6);gw=lerp(gw,18,k)}
