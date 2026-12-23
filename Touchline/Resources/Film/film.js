@@ -134,7 +134,7 @@ class Script{
     for(const [k,n] of [[T0.side,2],[this.attack,cut?0:1]])rest.filter(t=>t.side===k).slice(0,n).forEach(t=>part.add(t));
     this.tracks=this.tracks.filter(t=>part.has(t));if(cut)(this.shooter.watch??=[]).push({from:s.release-1,play:s.release,to:hit-.1});
     this.rehearse();
-    const R=hit;this.cuts=[];let f=0;for(const [name,parts,wipe] of [['move',[[this.begin,this.arrive+2,1]],false],['side',[[R-1.1,R-.3,.7],[R-.3,R+.2,.3],[R+.2,R+1.5,.6]],true]]){const length=parts.reduce((v,q)=>v+(q[1]-q[0])/q[2],0);this.cuts.push({name,parts,wipe,at:f,length});f+=length}
+    const R=hit;this.cuts=[];let f=0;for(const [name,parts,wipe] of [['move',[[this.begin,this.arrive+2.3,1]],false],['side',[[R-1.1,R-.3,.7],[R-.3,R+.2,.3],[R+.2,R+1.5,.6]],true]]){const length=parts.reduce((v,q)=>v+(q[1]-q[0])/q[2],0);this.cuts.push({name,parts,wipe,at:f,length});f+=length}
     this.direct();this.length=f;
   }
   // The runs that lead to it: the man with the ball at pace, the defender across to him and down.
@@ -142,7 +142,7 @@ class Script{
     const L=this.lib,{way,u,hit}=this.tackle,line=t=>raw[this.tracks.indexOf(t)],K=[this.start.x,this.start.z],i1=Math.round((hit-from)/D),C=line(this.shooter),W=line(this.winner),[f,len]=L.moves.slide,early=.5,c=L.list[L.clipOf[f]];
     const g=L.gone(f,early*L.fps,c),a=L.foot(Math.round(f+early*L.fps),0),b=L.foot(Math.round(f+early*L.fps),1),toe=a[2]>b[2]?a:b,x=g[0]+toe[0],z=g[1]+toe[2]-.12,place=[K[0]-way[0]*z-way[1]*x,K[1]-way[1]*z+way[0]*x];
     const go=Math.round((hit-early-from)/D),old=W.map(q=>[...q]);
-    for(let i=0;i<=n;i++){const t=(go-i)*D,v=t>0?5.4*Math.min(t,1.1)+Math.max(0,t-1.1)*4.2:0,k=step(go-2.6/D,go-1/D,i);W[i]=i>=go+42?[this.end.x-way[0]*.5,this.end.z-way[1]*.5]:i>=go?[...place]:[lerp(old[i][0],place[0]-way[0]*v,k),lerp(old[i][1],place[1]-way[1]*v,k)]}
+    for(let i=0;i<=n;i++){const t=(go-i)*D,v=t>0?5.4*Math.min(t,1.1)+Math.max(0,t-1.1)*4.2:0,k=step(go-2.6/D,go-1/D,i);W[i]=i>=go?[...place]:[lerp(old[i][0],place[0]-way[0]*v,k),lerp(old[i][1],place[1]-way[1]*v,k)]}
     this.winner.deeds.push({at:go,end:go+Math.round(2.25/D),frame:f,rate:1,mirror:false,heading:Math.atan2(way[0],way[1]),ground:1.35});this.winner.slides=true;
     // The other one: with the ball at his feet, or running on to the pass a step too late.
     const was=C[Math.max(0,i1-30)],spot=this.steal?[K[0]+u[0]*1.5,K[1]+u[1]*1.5]:[K[0]-u[0]*.72,K[1]-u[1]*.72],to=this.steal?[spot[0]-was[0],spot[1]-was[1]]:u,d=Math.hypot(...to)||1,dir=[to[0]/d,to[1]/d],pace=this.steal?clamp(d/1.7,1.8,5.2):clamp(this.moves.at(-1).speed??4.6,3.6,5.4),trips=!this.steal&&noise(this.release,this.winner.number)<.5;
@@ -156,7 +156,7 @@ class Script{
     for(let i=0;i<=n;i++){
       const time=Math.max(this.begin,from+i*d),b=this.ball(time),c=this.ball(time+.3),near=step(this.release-1.8,this.release-.2,time),shot=step(this.release,this.arrive,time),me=this.at(this.shooter,time),after=step(this.arrive+.3,this.arrive+1,time);
       let gx=b.x+clamp((c.x-b.x)*1.6,-5,5)+lerp(1.5,3.5,near)*(1-shot),gz=lerp(b.z+clamp((c.z-b.z)*1.2,-4,4),34,lerp(.12,.2,near));
-      gx=Math.min(gx,103);if(this.kind==='goal'||this.shooter.deeds.length){gx=lerp(gx,me.x,after);gz=lerp(gz,me.z,after)}
+      gx=Math.min(gx,103);if(!this.tackle&&(this.kind==='goal'||this.shooter.deeds.length)){gx=lerp(gx,me.x,after);gz=lerp(gz,me.z,after)}
       // Metres of pitch across the picture.
       let gw=lerp(lerp(22,17.5,step(62,84,b.x)),13.5,near);const pull=lerp(7,16,shot);
       // Before a dead ball the picture holds taker, wall and goal; at a corner, flag and box.
@@ -215,6 +215,9 @@ class Script{
         }else if(goal&&after>.35&&old){
           const to=place[k]??[old.x-3,old.z+(34-old.z)*.02],dx=to[0]-old.x,dz=to[1]-old.z,d=Math.hypot(dx,dz),top=place[k]?(d>3?5:d*1.6):1.15,v=Math.min(top,old.pace+(place[k]?4:1.2)*D,Math.max(0,d*3));
           const s=Math.max(v,old.pace-5*D);p=d>.15?[old.x+dx/d*s*D,old.z+dz/d*s*D]:[old.x,old.z];
+        }else if(t===this.winner&&time>this.release+1.3&&old){
+          // Up again he goes and gets the ball he has won.
+          const dx=this.end.x-old.x,dz=this.end.z-old.z,d=Math.hypot(dx,dz)||1,v=Math.min(4.8,old.pace+5*D,Math.max(0,d-.45)*2.4)*D;p=[old.x+dx/d*v,old.z+dz/d*v];
         }else if(after>.35&&old){const s=Math.max(.6,old.pace-3*D),l=Math.hypot(old.vx,old.vz)||1;p=[old.x+old.vx/l*s*D,old.z+old.vz/l*s*D]}
         // In the middle of a tackle or a fall the captured body decides where he goes.
         const d=t.deeds.find(d=>i>=d.at&&i<d.end);
