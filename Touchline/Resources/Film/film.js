@@ -425,7 +425,11 @@ class Script{
       // The passer comes at them with the ball, one man closes on him, the third attacker makes his own run.
       const aim=[pass.to[0]-pass.from[0],pass.to[1]-pass.from[1]],al=Math.hypot(...aim)||1;
       for(const t of [...this.tracks].sort((a,b)=>(b.id===pass.source)-(a.id===pass.source))){if(t.keeper||t===this.shooter)continue;const l=line(t),mine=t.id===pass.source;if(mine){for(let i=0;i<off;i++){const q=(off-i)*D,g=4.1*q-.25*q*q;l[i]=[l[off][0]-(aim[0]/al*.75+.25)*g+(l[i][0]-l[off][0])*.2,l[off][1]-aim[1]/al*.45*g+(l[i][1]-l[off][1])*.2]}for(let i=off+1;i<=n;i++){const q=(i-off)*D;l[i]=[l[off][0]+4.4*q*Math.exp(-q*.12),l[off][1]+(l[i][1]-l[off][1])*.5]}}
-        else if(t.side===this.attack)for(let i=0;i<=n;i++){const q=(i-off)*D,g=q<0?3*q:3*q+3.6*(q-(1-Math.exp(-q*1.6))/1.6);l[i]=[Math.min(100,l[off][0]+g),l[off][1]+(34-l[off][1])*.012*g]}}
+        else if(t.side===this.attack){
+          // He times his run: still at full pace into the far side of the box as the shot is hit, never waiting there for it.
+          const go=q=>q<0?3*q:3*q+3.6*(q-(1-Math.exp(-q*1.6))/1.6),most=101-go((hit-off)*D+.25),x0=Math.min(l[off][0],most),z0=l[off][1];
+          for(let i=0;i<=n;i++){const g=go((i-off)*D),x=x0+g;l[i]=[x<99?x:99+3.6*(1-Math.exp(-(x-99)/3.6)),z0+(34-z0)*.012*g]}
+        }}
       // The last two defenders hold the line on either side of the pass; it goes between them and they chase.
       const gap=run[off],back=this.tracks.filter(t=>t.side!==this.attack&&!t.keeper).sort((a,b)=>Math.hypot(line(a)[off][0]-gap[0],line(a)[off][1]-gap[1])-Math.hypot(line(b)[off][0]-gap[0],line(b)[off][1]-gap[1])).slice(0,2);
       const lane=pass.from[1]+(pass.to[1]-pass.from[1])*clamp((gap[0]+.8-pass.from[0])/(pass.to[0]-pass.from[0]),0,1);back.sort((a,b)=>line(a)[off][1]-line(b)[off][1]);
