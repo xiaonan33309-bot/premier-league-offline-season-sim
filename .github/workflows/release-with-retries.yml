@@ -1,0 +1,55 @@
+name: Release with retries
+
+# Uploads the build and submits it for review, for days when GitHub has no free macOS
+# machine: asks for the upload on both runner images again whenever the queue gives up.
+# Stops at a real build failure. Uses the workflows of the branch it runs on.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-hnd85a]
+    paths: [.github/workflows/release-with-retries.yml]
+
+permissions:
+  actions: write
+
+concurrency: release-with-retries
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Upload, then submit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          runs() { gh api "repos/$GH_REPO/actions/workflows/testflight.yml/runs?branch=$BRANCH&event=workflow_dispatch&created=%3E%3D$since&per_page=20" -q "$1"; }
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            for image in macos-26 macos-15; do
+              gh api -X POST "repos/$GH_REPO/actions/workflows/testflight.yml/dispatches" -f ref="$BRANCH" -f "inputs[runner]=$image"
+            done
+            echo "attempt $attempt at $since"
+            sleep 60
+            while :; do
+              state=$(runs '[.workflow_runs[] | .conclusion // .status] | join(" ")') || { sleep 60; continue; }
+              case " $state " in
+                *" success "*)
+                  for id in $(runs '.workflow_runs[] | select(.status != "completed") | .id'); do
+                    gh api -X POST "repos/$GH_REPO/actions/runs/$id/cancel" || true
+                  done
+                  waiting=$(gh api "repos/$GH_REPO/actions/workflows/asc-release.yml/runs?per_page=5" -q '[.workflow_runs[] | select(.status != "completed")] | length')
+                  if [ "$waiting" = 0 ]; then
+                    gh api -X POST "repos/$GH_REPO/actions/workflows/asc-release.yml/dispatches" -f ref="$BRANCH"
+                  fi
+                  echo "uploaded"; exit 0 ;;
+                *" failure "*) echo "the upload failed: $state"; exit 1 ;;
+                *queued*|*in_progress*|*waiting*|*pending*|*requested*) sleep 60 ;;
+                *) echo "no machine: $state"; break ;;
+              esac
+            done
+          done
+          echo "no machine in ten attempts"; exit 1
