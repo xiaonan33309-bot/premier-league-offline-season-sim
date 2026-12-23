@@ -94,6 +94,8 @@ struct MatchPresentation: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
     @State private var goal: MatchEvent?
+    /// Match second of the last tackle shown as a film.
+    @State private var tackled: Int?
     var body: some View {
         VStack(spacing: 0) {
             PitchView(game:game,rate:game.speed ?? 1).modifier(FilmOverlay(stage:film))
@@ -129,6 +131,9 @@ struct MatchPresentation: View {
             film.stop();goal=shot
         }else if speed<=4,let shot=fresh.first(where:{[.save,.miss].contains(PitchCue($0))}) {
             film.show(shot,kits:game.teams.map(\.kit),build:false,small:true)
+        }else if speed<=4,let won=fresh.first(where:{PitchCue($0) == .tackle}),!(0..<360).contains(won.time-(tackled ?? -360)) {
+            // Good defending has its film too, now and then: not every tackle stops the eye.
+            if film.show(won,kits:game.teams.map(\.kit),build:true,small:true) {tackled=won.time}
         }
     }
 }

@@ -143,7 +143,7 @@ def slide():
         else:r=part(a,38+(t-T1)*30)
         # The leg that goes for the ball is stretched along the grass, the arm on that side out for balance.
         w=min(1,max(0,(t-.06)/.2))*min(1,max(0,(T1+.1-t)/.3));w=w*w*(3-2*w);f=np.array([d[0],0,d[1]]);o=np.array([f[2],0,-f[0]])*(1 if LEAD=='LeftLeg' else -1);u=np.array([0,1.,0]);e=LEAD[:-3]
-        r=aim(r,e+'UpLeg',e+'Leg',f+o*.22-u*.02,w);r=aim(r,e+'Leg',e+'Foot',f+o*.05-u*.12,w);r=aim(r,e+'Foot',e+'ToeBase',f*.75+u*.6+o*.1,w*.7)
+        r=aim(r,e+'UpLeg',e+'Leg',f+o*.2-u*.17,w);r=aim(r,e+'Leg',e+'Foot',f+o*.05-u*.27,w);r=aim(r,e+'Foot',e+'ToeBase',f*.8+u*.42+o*.1,w*.8)
         r=aim(r,e+'Arm',e+'ForeArm',o*.9+f*.25-u*.25,w*.85);r=aim(r,e+'ForeArm',e+'Hand',o*.55+f*.7+u*.1,w*.85)
         v=5.6 if t<T0 else 5.6-4.2*((t-T0)/(T1-T0))
         if t<T1:x+=v/30;r[[0,2]]=down+d*x

@@ -764,6 +764,8 @@ struct MatchEvent: Codable, Identifiable {
     var passType,shotType: String?
     /// Chance of scoring when the shot was taken (shots only).
     var expectedGoals: Double?
+    /// Metres from the winner's own goal line (tackles and interceptions only).
+    var ownX: Int?
     var stamp: String { added > 0 ? "\(minute)+\(added)′" : "\(minute)′" }
 }
 struct LiveGame: Codable {

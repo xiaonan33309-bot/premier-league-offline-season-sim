@@ -3,7 +3,7 @@ import UIKit
 
 /// Moments of a match worth more than a line of commentary.
 enum PitchCue: Equatable {
-    case goal, save, miss, pass, takeOn
+    case goal, save, miss, tackle, pass, takeOn
 
     init?(_ event: MatchEvent) {
         switch event.kind {
@@ -13,6 +13,9 @@ enum PitchCue: Equatable {
         // A direct free kick is an event of its own, however long the odds.
         case "save" where event.shotOrigin == "freeKick" && (event.expectedGoals ?? 0) >= 0.03: self = .save
         case "miss" where (event.expectedGoals ?? 0) >= 0.3: self = .miss
+        // Danger cleared at the last moment: a tackle in or at the edge of the box, a pass cut out in front of goal.
+        case "tackle" where (event.ownX ?? 105) <= 22: self = .tackle
+        case "intercept" where (event.ownX ?? 105) <= 8 && event.move != "recovery": self = .tackle
         case "pass" where ["through","counterLong","switch","cutback"].contains(event.passType ?? ""): self = .pass
         case "carry" where event.move == "takeOn" && !(event.b ?? "").isEmpty: self = .takeOn
         default: return nil
@@ -67,6 +70,10 @@ final class PitchEffects: SKNode {
         flash(amber, strength: calm ? 0.08 : 0.2, times: 1)
         ring(at: point, color: amber, radius: 60, width: 5, delay: 0)
         shout(text, color: amber, size: 40, hold: 0.7, calm: calm)
+    }
+    func tackle(at point: CGPoint, color: UIColor, calm: Bool) {
+        ring(at: point, color: color, radius: 48, width: 5, delay: 0)
+        if !calm { sparks(at: point, colors: [color, UIColor(red: 0.45, green: 0.72, blue: 0.3, alpha: 1)], count: 10, reach: 46) }
     }
     /// A ribbon of light along the pass that has just arrived.
     func pass(from start: CGPoint, to end: CGPoint, color: UIColor, calm: Bool) {
