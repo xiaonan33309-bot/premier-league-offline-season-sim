@@ -121,7 +121,8 @@ struct FilmClip: Encodable, Identifiable {
 /// The page's own files, read from the app.
 private final class FilmFiles: NSObject, WKURLSchemeHandler {
     static let scheme = "touchline-film"
-    private static let types = ["html":"text/html","js":"text/javascript","glb":"model/gltf-binary","bin":"application/octet-stream"]
+    private static let types = ["html":"text/html","js":"text/javascript","glb":"model/gltf-binary","bin":"application/octet-stream",
+                                "webp":"image/webp"]
 
     func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
         guard let url = task.request.url, let folder = Bundle.main.url(forResource: "Film", withExtension: nil),
