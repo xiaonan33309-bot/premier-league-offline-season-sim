@@ -70,3 +70,15 @@ test('assists combine the season article, ESPN and the club season articles, new
   assert.deepEqual(merged.rows.map(r=>r.count),[...merged.rows.map(r=>r.count)].sort((a,b)=>b-a));
   assert.throws(()=>Feeds.mergeLeaders([]),/source/);
 });
+
+test('neighbouring scorers of one club may share its cell, on its own count or together with the count',()=>{
+  const text=table('Top scorers',[
+    row(['| 1','| align="left" | [[Nicolas Jackson]]','| align="left" rowspan="2" | Aston Villa','| 9']),
+    row(['| rowspan="2" | 2','| align="left" | [[Morgan Rogers]]','| rowspan="2" | 8']),
+    row(['| align="left" | [[Kai Havertz]]','| align="left" | Arsenal'])]);
+  const board=Feeds.publicLeaders('goals',season.clubs,season.players,doc(title,text));
+  assert.deepEqual(board.rows.map(r=>r.count),[9,8,8]);
+  assert.match(board.rows[1].id,/^(Q\d+|wiki-AVL-.*)$/);
+  assert.equal(board.rows[2].en,'Kai Havertz');
+  assert.throws(()=>Feeds.publicLeaders('goals',season.clubs,season.players,doc(title,text.replace('rowspan="2" | Aston','rowspan="4" | Aston'))));
+});
