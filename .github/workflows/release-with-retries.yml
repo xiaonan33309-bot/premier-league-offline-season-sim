@@ -5,9 +5,6 @@ name: Release with retries
 # Stops at a real build failure. Uses the workflows of the branch it runs on.
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-hnd85a]
-    paths: [.github/workflows/release-with-retries.yml]
 
 permissions:
   actions: write
