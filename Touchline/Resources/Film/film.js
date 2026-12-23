@@ -95,6 +95,8 @@ class Script{
     this.tracks=this.tracks.filter(t=>part.has(t));
     // The film opens on the pass that made the chance.
     this.begin=dead?this.release-3.1:this.scene==='through'?served.release-1.5:Math.max(moves[0].begin,Math.min(this.release-3.6,Math.max(this.release-7.4,(served?.source!==served?.receiver?served?.release:this.release)-1.1)));
+    // Whoever is to get the ball has his eyes on it from before it is played until it is at his feet.
+    for(const m of this.moves.slice(0,-1)){const t=by.get(m===served&&this.header?this.shooter.id:m.receiver);if(t&&!t.keeper&&t.id!==m.source)(t.watch??=[]).push({from:m.release-1.3,play:m.release,to:m.land-.1})}
     this.rehearse();
     // Directed as live television: the main camera carries the ball in play to its end; a goal cuts to
     // the scorer; a wipe opens the replays, slowed where boot meets ball, first from the same side of
@@ -147,10 +149,13 @@ class Script{
     this.stage(raw,from,D,n);this.plan(raw,from,D,n,dir);
     const goal=this.kind==='goal',side=this.start.z<34?-1:1,runs=[...this.tracks.keys()].filter(i=>this.tracks[i].side===this.attack&&!this.tracks[i].keeper&&this.tracks[i]!==this.shooter);
     // The scorer runs towards the corner; the five nearest go to him, the rest follow at a jog.
-    const party=[Math.min(98.5,strike[0]+1.5),clamp(strike[1]+side*6,3,65)],late=Math.min(n,Math.round((this.arrive-from)/D));
+    const party=[clamp(strike[0]+3,60,100),clamp(strike[1]+side*11,3,65)],late=Math.min(n,Math.round((this.arrive-from)/D));
     runs.sort((a,b)=>Math.hypot(raw[a][late][0]-party[0],raw[a][late][1]-party[1])-Math.hypot(raw[b][late][0]-party[0],raw[b][late][1]-party[1]));
     const place=this.tracks.map(()=>null);runs.forEach((k,j)=>{const a=j*2.4+.6,d=j<5?1.6+.25*(j%2):4+j*.8;place[k]=[party[0]-Math.abs(Math.cos(a))*d,party[1]+Math.sin(a)*d]});
-    const now=this.tracks.map(()=>null);for(const t of this.tracks)t.path=[];if(goal)this.shooter.leaps=[this.arrive+2.35,this.arrive+3.45];
+    const now=this.tracks.map(()=>null);for(const t of this.tracks)t.path=[];
+    // Off at a sprint, then his own way of showing it: pumping arms, wings, or a leap; at the end he stands before the crowd.
+    const joy=[['WildArms_FR',1.75],['Aeroplane_FR',1.45],['Elated_FR',1.95]][Math.floor(noise(this.release*7,this.shooter.number)*2.999)];
+    if(goal){this.shooter.joy=joy;this.shooter.leaps=joy[0]==='Elated_FR'?[this.arrive+1.45]:[]}
     for(let i=0;i<=n;i++){
       const time=from+i*D,after=time-this.arrive;
       this.tracks.forEach((t,k)=>{
@@ -162,7 +167,7 @@ class Script{
             const way=u<0?[strike[0]+dir[0]*in_(u),strike[1]+dir[1]*in_(u)]:[strike[0]+dir[0]*(u<.6?u*1.1*(1-u*.8):.35),strike[1]+dir[1]*(u<.6?u*1.1*(1-u*.8):.35)];
             p=u<.02?[lerp(p[0],way[0],k0),lerp(p[1],way[1],k0)]:way;
           }
-          if(goal&&after>.1){const v=after<1.5?Math.min(4.5,old.pace+4.5*D):Math.max(0,4.5-(after-1.5)*7.5),l=Math.hypot(party[0]-old.x,party[1]-old.z)||1,s=Math.min(1,v*D/l);p=[old.x+(party[0]-old.x)*s,old.z+(party[1]-old.z)*s]}
+          if(goal&&after>.1){const v=after<1.35?Math.min(5.4,old.pace+11*D):after<3?Math.max(joy[1],old.pace-8*D):Math.max(0,old.pace-5*D),l=Math.hypot(party[0]-old.x,party[1]-old.z)||1,s=Math.min(1,v*D/l);p=[old.x+(party[0]-old.x)*s,old.z+(party[1]-old.z)*s]}
         }else if(t===this.keeper){
           // He narrows the angle: on the line from the ball to the middle of the goal.
           const q=step(this.release-1.8,this.release-.25,time);p=[lerp(p[0],this.post[0],q),lerp(p[1],this.post[1],q)];
@@ -194,10 +199,12 @@ class Script{
         else if(hit)want=hit.way[clamp(Math.round((time-hit.at-hit.way[0].u)/D),0,hit.way.length-1)].h;
         else if(this.header&&t===this.shooter&&time>this.release-.9&&time<this.arrive+.1)want=Math.atan2(dir[0],dir[1]);
         else if(t===this.keeper&&time>this.release-1.4)want=Math.atan2(this.start.x-x,this.start.z-z);
-        else if(goal&&after>1.45&&t===this.shooter)want=Math.PI*1.04;
+        else if(goal&&after>2.9&&t===this.shooter)want=Math.PI*1.04;
         else if(goal&&after>.35&&place[k]&&q.pace<1){const c=now[this.tracks.indexOf(this.shooter)];want=Math.atan2(c.x-x,c.z-z)}
         // A defender near the ball stays goal-side and half-turned towards it, on his toes, and gives ground.
         else if(t.side!==this.attack&&!t.keeper&&!t.wall&&q.pace<4&&Math.hypot(ball.x-x,ball.z-z)<11)want=toBall+(z<ball.z?1:-1)*.5;
+        // Waiting for a pass he stands and moves off side-on, so that he sees passer and goal; running on to it his hips stay half open.
+        else if(t.watch?.some(w=>time>w.from&&time<w.to)&&q.pace<7){const w=t.watch.find(w=>time>w.from&&time<w.to),base=q.pace>1.2?along:Math.PI/2,o=wrap(toBall-base);w.side??=Math.sign(o)||1;want=base+w.side*Math.min(1.25,Math.abs(o))*lerp(.8,.28,step(w.play-.35,w.play+.35,time))}
         // Short adjustments are made facing the play; longer runs facing the way.
         else want=q.pace>1.5||after>.5&&q.pace>.4?along:toBall;
         const turn=old?((want-old.heading+Math.PI*5)%(Math.PI*2))-Math.PI:0;q.spin=old?lerp(old.spin,clamp(turn*7,-6.5,6.5),.35):0;q.heading=old?old.heading+q.spin*D:want;
@@ -208,6 +215,7 @@ class Script{
         const d=Math.hypot(ball.x-x,ball.z-z);q.low=t===this.keeper?(after>.6?0:time>this.release-2.2?.75:.82):t.side!==this.attack&&!t.wall&&!t.contest&&d<5.5&&q.pace<3.5&&after<.2?.79:0;
         const sin=Math.sin(q.heading),cos=Math.cos(q.heading);q.ahead=q.vx*sin+q.vz*cos;q.across=q.vx*cos-q.vz*sin;
         q.speed=q.pace;
+        if(goal&&after>1.2&&t.side===this.attack&&!t.keeper&&q.pace<2.5){if(t===this.shooter){if(after<3.1)q.style=joy[0]}else if(place[k]&&q.pace>.8)q.style='Elated_FR'}
         now[k]=q;t.path.push(q);
       });
     }
@@ -274,9 +282,9 @@ class Script{
     // shooter one way; the next one covers behind his shoulder.
     const own=raw[this.tracks.indexOf(this.shooter)],end=clamp(Math.round((this.release-from)/D),0,n),gone=q=>Math.hypot(q[0]-own[end][0],q[1]-own[end][1]);
     if(!this.scene||this.scene==='corner')this.tracks.map((t,k)=>[t,k]).filter(([t])=>t.side!==this.attack&&!t.keeper).sort((a,b)=>gone(raw[a[1]][end])-gone(raw[b[1]][end])).slice(0,2).forEach(([t,k],j)=>{
-      const line=raw[k];if(gone(line[end])>(j?14:11))return;if(this.header&&!j)t.contest=true;
-      const lateral=line[end][1]<own[end][1]?-1:1,want=i=>{const o=own[Math.min(i,end)],x=104-o[0],z=34-o[1],l=Math.hypot(x,z)||1,d=this.header?(j?2.4:.35):j?5:2.1,s=(this.header?(j?1.8:.95):j?2.4:1)*lateral;return [o[0]+x/l*d-z/l*s*Math.sign(x||1),o[1]+z/l*d+x/l*s]};
-      const shift=line.map((q,i)=>{if(i>end)return null;const w=step(end-Math.round(3/D),end-Math.round((j?.6:1)/D),i)*(j?.55:.85),g=want(i);return [(g[0]-q[0])*w,(g[1]-q[1])*w]});
+      const line=raw[k];if(gone(line[end])>(j?16:14))return;if(this.header&&!j)t.contest=true;
+      const lateral=line[end][1]<own[end][1]?-1:1,want=i=>{const o=own[Math.min(i,end)],x=104-o[0],z=34-o[1],l=Math.hypot(x,z)||1,d=this.header?(j?2.4:.35):j?3.6:1.8,s=(this.header?(j?1.8:.95):j?1.5:.75)*lateral;return [o[0]+x/l*d-z/l*s*Math.sign(x||1),o[1]+z/l*d+x/l*s]};
+      const shift=line.map((q,i)=>{if(i>end)return null;const w=step(end-Math.round(3/D),end-Math.round((j?.6:1)/D),i)*(j?.8:.95),g=want(i);return [(g[0]-q[0])*w,(g[1]-q[1])*w]});
       for(let i=end+1;i<=n;i++){const w=1-step(end,end+44,i);shift[i]=[shift[end][0]*w,shift[end][1]*w]}
       for(let i=0;i<=n;i++){let x=0,y=0;for(let q=-5;q<=5;q++){const g=shift[clamp(i+q,0,n)];x+=g[0]/11;y+=g[1]/11}line[i]=[line[i][0]+x,line[i][1]+y]}
     });
@@ -290,7 +298,7 @@ class Script{
     const add=(t,name,time,length,more={})=>t.deeds.push({at:Math.round((time-from)/D),end:Math.round((time+length)/D-from/D),frame:L.moves[name][0]+(more.skip??0)*L.fps,rate:1,mirror:false,...more});
     // Brings a man to a place by a certain time without a jump.
     const lead=(t,i,place,within)=>{const l=line(t),d=[place[0]-l[i][0],place[1]-l[i][1]];for(let k=0;k<=n;k++){const w=k<i?step(i-within/D,i,k):1;l[k]=[l[k][0]+d[0]*w,l[k][1]+d[1]*w]}};
-    if(!this.header&&(this.scene===null||this.scene==='through')&&sx<99.5&&noise(seed,11)<.7){
+    if(!this.header&&(this.scene===null||this.scene==='through')&&sx<99.5&&noise(seed,11)<(this.scene?.7:.4)){
       const i=on(this.release-.25),men=this.tracks.filter(t=>t.side!==this.attack&&!t.keeper).sort((a,b)=>Math.hypot(line(a)[i][0]-sx,line(a)[i][1]-sz)-Math.hypot(line(b)[i][0]-sx,line(b)[i][1]-sz)),t=men[this.scene==='through'?1:0];
       if(t&&i>20){
         // He goes to ground from the side and gets there a moment late.
@@ -298,6 +306,16 @@ class Script{
         const way=[dir[0]*Math.cos(a)+dir[1]*side*Math.sin(a),dir[1]*Math.cos(a)-dir[0]*side*Math.sin(a)],place=[to[0]-way[0]*3.9,to[1]-way[1]*3.9];
         if(Math.hypot(place[0]-q[0],place[1]-q[1])<7){lead(t,i,place,2.6);add(t,'slide',this.release-.25,2.1,{heading:Math.atan2(way[0],way[1]),mirror:side<0,ground:1.35});t.slides=true;
           if(trip)add(this.shooter,'128_11',this.release+.42,2.75,{ground:1.7,mirror:side>0})}
+      }
+    }
+    // The nearest man still on his feet throws a leg across the shot, hands behind his back.
+    if(!this.header&&(this.scene===null||this.scene==='through')){
+      const [f,len]=L.moves.block,rate=1.25,peak=18,i=on(this.release-.44),t=this.tracks.filter(t=>t.side!==this.attack&&!t.keeper&&!t.deeds.length).sort((a,b)=>Math.hypot(line(a)[i][0]-sx,line(a)[i][1]-sz)-Math.hypot(line(b)[i][0]-sx,line(b)[i][1]-sz))[0];
+      if(t&&i>12){
+        const q=line(t)[i],off=(q[0]-sx)*-dir[1]+(q[1]-sz)*dir[0],side=Math.sign(off)||1,h=Math.atan2(-dir[0],-dir[1]),c=L.list[L.clipOf[f]],reach=Math.abs(L.gone(f,peak,c)[0]+L.foot(f+peak,1)[0])+.24,d=1.75;
+        // Facing the ball, his right is the side the clip steps to; the other way round it is mirrored.
+        const place=[sx+dir[0]*d-dir[1]*side*reach,sz+dir[1]*d+dir[0]*side*reach],right=-Math.cos(h)*-dir[1]+Math.sin(h)*dir[0];
+        if(Math.hypot(place[0]-q[0],place[1]-q[1])<4.5&&Math.hypot(place[0]-this.post[0],place[1]-this.post[1])>2.4){lead(t,i,place,2);add(t,'block',this.release-.44,len/L.fps/rate,{heading:h,mirror:right*side>0,rate});t.blocks=right*side>0?0:1;const u=d/this.end.distanceTo(this.start);t.stop=this.way(this.release+this.flight*u);t.stop.y=clamp(t.stop.y,.14,.5);t.stop.add(V3(-dir[1]*side*.2,0,dir[0]*side*.2))}
       }
     }
     if(this.scene==='corner'){
@@ -349,8 +367,8 @@ class Script{
       if(t===this.shooter&&this.header)jump('124_06',this.release,1,.62);
       // His marker goes up with him; a wall jumps together.
       if(t.contest)jump('16_03',this.release+.12,.6,.6);if(t.wall)jump('16_03',this.release+.38+noise(t.number,4)*.06,.52,.55);
-      // Two leaps of joy, fists up.
-      for(const at of t.leaps??[])jump('13_39',at,.5,.55,1.1);
+      for(const at of t.leaps??[])jump('127_21',at,.5,.45);
+      if(t.joy){const [f,l]=L.moves.Star_ID;acts.push({at:on(this.arrive+3.1),end:on(this.arrive+3.1+l/L.fps-.1),frame:f,rate:1,mirror:false,blend:9})}
       t.track=L.follow(t.path,D,acts.sort((a,b)=>a.at-b.at));
     }
     this.touches();this.guard();
@@ -396,7 +414,7 @@ class Script{
   time(f){const c=this.cut(f);let s=f-c.at;for(const [a,b,v] of c.parts){const l=(b-a)/v;if(s<=l)return a+s*v;s-=l}return c.parts.at(-1)[1]}
 }
 
-const fall={},leap={},rise={},spin=new T.Quaternion();
+const fall={},leap={},rise={},spin=new T.Quaternion(),still=new T.Quaternion();
 
 export class MatchFilm{
   constructor(target,{width,height,ratio=1,quality=1,assets='./'}){
@@ -549,9 +567,8 @@ export class MatchFilm{
       let skin=[193,136,109];const spare=[];model.traverse(o=>{const h=/^head(\d)/.exec(o.name);if(h&&+h[1]!==face)spare.push(o)});spare.forEach(o=>o.removeFromParent());
       model.traverse(o=>{if(o.isMesh&&o.material.userData.skin)skin=o.material.userData.skin});
       model.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;if(o.material.name==='Kit')o.material=dress(o.material,t,skin)});
-      // Relaxed fingers from the prepared idle; everything else comes from the captured moves.
-      for(const s of ['Left','Right'])for(const f of ['Index','Middle','Ring','Pinky'])for(let d=1;d<4;d++)model.getObjectByName(`${s}Hand${f}${d}`)?.rotateX(.28);
-      root.scale.setScalar(.985+noise(t.number,t.side+7)*.06);this.scene.add(root);return {t,root,joints:this.moves.bones.map(n=>model.getObjectByName(n)),body0:{},legs:['Left','Right'].map(n=>({up:model.getObjectByName(n+'UpLeg'),low:model.getObjectByName(n+'Leg'),foot:model.getObjectByName(n+'Foot'),toe:model.getObjectByName(n+'ToeBase'),shift:V3(),lock:null})),undo:[],arms:['Left','Right'].map(n=>['Arm','ForeArm','Hand'].map(k=>model.getObjectByName(n+k))),body:{spine:['Spine','Spine1','Spine2'].map(n=>model.getObjectByName(n)).filter(Boolean),neck:model.getObjectByName('Neck'),head:model.getObjectByName('Head')},bones:{feet:['LeftFoot','RightFoot','LeftLeg','RightLeg','LeftHand','RightHand','Hips','Head'].map(n=>model.getObjectByName(n)).filter(Boolean),hands:['LeftHand','RightHand'].map(n=>model.getObjectByName(n)),hips:model.getObjectByName('Hips'),head:model.getObjectByName('Head')}};
+      
+      root.scale.setScalar(.985+noise(t.number,t.side+7)*.06);this.scene.add(root);return {t,root,joints:this.moves.bones.map(n=>model.getObjectByName(n)),body0:{},legs:['Left','Right'].map(n=>({up:model.getObjectByName(n+'UpLeg'),low:model.getObjectByName(n+'Leg'),foot:model.getObjectByName(n+'Foot'),toe:model.getObjectByName(n+'ToeBase'),shift:V3(),lock:null})),undo:[],fingers:this.fingers(model),arms:['Left','Right'].map(n=>['Arm','ForeArm','Hand'].map(k=>model.getObjectByName(n+k))),body:{spine:['Spine','Spine1','Spine2'].map(n=>model.getObjectByName(n)).filter(Boolean),neck:model.getObjectByName('Neck'),head:model.getObjectByName('Head')},bones:{feet:['LeftFoot','RightFoot','LeftLeg','RightLeg','LeftHand','RightHand','Hips','Head'].map(n=>model.getObjectByName(n)).filter(Boolean),hands:['LeftHand','RightHand'].map(n=>model.getObjectByName(n)),hips:model.getObjectByName('Hips'),head:model.getObjectByName('Head')}};
     });
     const c=this.boardCanvas.getContext('2d'),A='#'+kits[this.script.attack];c.fillStyle='#0a0f18';c.fillRect(0,0,1024,64);c.font='800 40px "Helvetica Neue",Arial';c.textBaseline='middle';
     c.fillStyle='#e9edf2';c.fillText('TOUCHLINE',40,34);c.fillStyle=A;c.fillRect(330,0,360,64);c.fillStyle=lum(kits[this.script.attack])>.5?'#10151f':'#ffffff';c.fillText('TOUCHLINE',392,34);c.fillStyle='#8fa0b3';c.fillText('TOUCHLINE',740,34);this.boardMap.needsUpdate=true;this.lens.uniforms.tint.value.set(A).convertLinearToSRGB();
@@ -560,17 +577,38 @@ export class MatchFilm{
     this.paperTint=[A,'#ffffff','#f5c842'];for(let i=0;i<this.paper.count;i++)this.paper.setColorAt(i,tint.set(this.paperTint[i%3]));this.paper.instanceColor.needsUpdate=true;
     this.script.caught=this.script.save.saves&&this.script.save.near&&this.script.end.y>.5;this.fit();this.length=this.script.length;return this;
   }
+  // How every finger closes: towards the palm, side by side. `open` is how the hand is, 0 relaxed, 1 a fist, -1 spread.
+  fingers(model){
+    model.updateMatrixWorld(true);const P=n=>model.getObjectByName(n).getWorldPosition(V3()),out=[];
+    for(const s of ['Left','Right']){
+      const root=P(s+'Hand'),mid=P(s+'HandMiddle1').sub(root).normalize(),palm=mid.clone().cross(P(s+'HandIndex1').sub(P(s+'HandPinky1'))).normalize();if(palm.x*(s==='Left'?1:-1)>0)palm.negate();
+      ['Thumb','Index','Middle','Ring','Pinky'].forEach((f,k)=>{for(let d=1;d<4;d++){
+        const b=model.getObjectByName(`${s}Hand${f}${d}`);if(!b)continue;const tip=b.children[0],along=(tip?tip.getWorldPosition(V3()):P(`${s}Hand${f}${d}`)).sub(tip?P(b.name):P(`${s}Hand${f}${d-1}`)).normalize(),axis=along.clone().cross(palm).normalize(),side=k&&d===1?mid.clone().multiplyScalar(.7).add(along):null;
+        const inv=b.getWorldQuaternion(new T.Quaternion()).invert(),rest=b.quaternion.clone();
+        // Fingers lie next to each other instead of standing apart.
+        const close=new T.Quaternion();if(side){const flat=v=>v.addScaledVector(palm,-v.dot(palm)).normalize();close.setFromUnitVectors(flat(along.clone()).applyQuaternion(inv),flat(side).applyQuaternion(inv))}
+        out.push({bone:b,rest,close,axis:axis.applyQuaternion(inv),curl:k?[.42,.62,.4][d-1]*(1+.12*(k-2)):[.12,.2,.25][d-1],fist:k?[1.35,1.6,1][d-1]:[.45,.6,.7][d-1]});
+      }});
+    }
+    return out;
+  }
+  grip(p,open){
+    if(p.hand===open)return;p.hand=open;
+    for(const f of p.fingers)f.bone.quaternion.copy(f.rest).multiply(still.identity().slerp(f.close,open<0?1+open*.8:1)).multiply(spin.setFromAxisAngle(f.axis,open<0?f.curl*(1+open*.75):lerp(f.curl,f.fist,open)));
+  }
   // The body at a moment: captured moves along his way, and for the keeper his save on top.
   pose(p,time){
     const S=this.script,L=this.moves,q=S.at(p.t,time),b=L.at(p.t.track,(time-S.begin)/.05,p.body0),K=S.save;p.act=0;
     for(const [bone,rest] of p.undo.splice(0).reverse())bone.quaternion.copy(rest);
+    // As the shot comes he is set: feet wide, weight forward, hands low in front of him.
+    if(p.t===S.keeper){const w=step(S.release-.75,S.release-.3,time)*(1-step(S.arrive+.35,S.arrive+.9,time));if(w>0){const r=L.sample(L.dives[0],false,leap);b.q.forEach((v,i)=>v.slerp(r.q[i],w));for(let i=0;i<3;i++)b.hips[i]=lerp(b.hips[i],r.hips[i],w)}}
     if(p.t===S.keeper&&!K.wide&&time>K.start){
       const s=(time-K.start)*K.rate,m=K.side<0,at=K.near?Math.max(0,s<K.phase?s:K.phase*1.6-s*.6):Math.min(s,1.5),k=step(0,.16,s)*(K.near?1-step(K.phase*2.2,K.phase*2.2+.45,s):1);
       const low=L.sample(L.dives[0]+at*L.fps,m,fall),high=L.sample(L.dives[1]+at*L.fps,m,leap);low.q.forEach((v,i)=>v.slerp(high.q[i],K.high));for(let i=0;i<3;i++)low.hips[i]=lerp(low.hips[i],high.hips[i],K.high);low.hips[0]*=K.size;
       // Afterwards he gets back to his feet.
-      const up=s-1.75;
+      const up=s-(S.kind==='goal'?2.1:1.3);
       if(up>0&&!K.near){
-        const [frame,flip,yaw,last]=L.getup,g=L.sample(Math.min(frame+up*L.fps*1.15,last-.01),m!==!!flip,rise),o=(this.first??=L.sample(frame,!!flip,{}).hips.slice()),t=m?-yaw:yaw,x=g.hips[0]-(m?-o[0]:o[0]),z=g.hips[2]-o[2],w=step(0,.4,up);
+        const [frame,flip,yaw,last]=L.getup,g=L.sample(Math.min(frame+up*L.fps*1.5,last-.01),m!==!!flip,rise),o=(this.first??=L.sample(frame,!!flip,{}).hips.slice()),t=m?-yaw:yaw,x=g.hips[0]-(m?-o[0]:o[0]),z=g.hips[2]-o[2],w=step(0,.4,up);
         g.q[0].premultiply(spin.setFromAxisAngle(V3(0,1,0),t));g.hips[0]=low.hips[0]+x*Math.cos(t)+z*Math.sin(t);g.hips[2]=low.hips[2]-x*Math.sin(t)+z*Math.cos(t);
         low.q.forEach((v,i)=>v.slerp(g.q[i],w));for(let i=0;i<3;i++)low.hips[i]=lerp(low.hips[i],g.hips[i],w);
       }
@@ -580,33 +618,37 @@ export class MatchFilm{
     }
     p.joints.forEach((j,i)=>j.quaternion.copy(b.q[i]));p.bones.hips.position.set(...b.hips);
     p.root.position.set(q.x,0,q.z);p.root.rotation.set(0,q.heading,0,'YXZ');p.now=[q,p.act];
+    // Hands are loose when he runs, clenched when he celebrates, spread for keepers and open arms.
+    const after=time-S.arrive;this.grip(p,Math.round(20*(p.t===S.keeper?-.8*step(S.release-1.2,S.release-.6,time)*(1-step(1.2,1.8,after)):p.t.joy?p.t.joy[0]==='Aeroplane_FR'?-.6*step(1.2,1.6,after):step(.3,.7,after)-1.7*step(3,3.4,after):p.t.strikes.some(v=>Math.abs(v.at-time)<.35)?.15:.1))/20);
   }
   // Chest and eyes follow the ball; the keeper's gloves go to it.
   balance(p,q,act,time,ball){
     const B=p.body,S=this.script,at=p.root.position,turn=ball?wrap(Math.atan2(ball.x-at.x,ball.z-at.z)-q.heading):0,far=ball?Math.hypot(ball.x-at.x,ball.z-at.z):20,busy=p.t.strikes.some(v=>Math.abs(v.at-time)<.45)?.3:1;
-    const look=clamp(turn,-1.2,1.2)*(1-step(2.1,2.7,Math.abs(turn)))*(1-act)*busy;p.look=(p.look??look)+(look-(p.look??look))*.25;
+    const watch=p.t.watch?.find(w=>time>w.from&&time<w.to);
+    // A ball coming from behind is watched over the shoulder: trunk and head turn right round, always over the same one.
+    const round=watch&&Math.abs(turn)>1.8&&Math.sign(turn)!==watch.side&&watch.side?turn+watch.side*Math.PI*2:turn,look=(watch?clamp(round,-2.15,2.15):clamp(turn,-1.2,1.2)*(1-step(2.1,2.7,Math.abs(turn))))*(1-act)*busy;p.look=(p.look??look)+(look-(p.look??look))*.25;
     const down=(far<2.5?.16:0)*(1-act)*busy,bend=(bone,x,y)=>{p.undo.push([bone,bone.quaternion.clone()]);bone.quaternion.multiply(new T.Quaternion().setFromEuler(new T.Euler(x,y,0,'YXZ')))};
-    for(const v of B.spine)bend(v,0,p.look*.09);bend(B.neck,down*.4,p.look*.22);bend(B.head,down*.6,p.look*.26);
+    for(const v of B.spine)bend(v,0,p.look*.12);const nod=watch?Math.abs(p.look)*.13:0;bend(B.neck,down*.4+nod*.8,p.look*.22);bend(B.head,down*.6+nod,p.look*.26);
     // A header is struck with the forehead: the trunk arches back, then whips through.
     if(p.t===S.shooter&&S.header){const u=time-S.release,k=step(-.45,-.12,u)*(1-step(-.1,.02,u))*-.2+step(-.09,.02,u)*(1-step(.08,.4,u))*.22;for(const v of B.spine)bend(v,k,0);bend(B.neck,k*.8,0);
       // The captured jumper looks straight up; he meets the ball with the brow, eyes on it.
       const f=step(-.6,-.12,u)*(1-step(.35,.75,u))*.85;bend(B.neck,f*.5,0);bend(B.head,f*.5,0)}
-    const hands=(goals,w)=>{p.root.updateMatrixWorld(true);p.arms.forEach(([up,low,hand],i)=>{if(!goals[i]||w<=.01)return;const n=hand.getWorldPosition(V3()),e=low.getWorldPosition(V3()),o=up.getWorldPosition(V3()),c=goals[i].clone().sub(o).normalize(),out=V3((i?-1:1)*Math.cos(q.heading),-.35,(i?1:-1)*Math.sin(q.heading)),pole=e.sub(o).normalize().multiplyScalar(.4).add(out);pole.addScaledVector(c,-pole.dot(c));for(const v of [up,low,hand])p.undo.push([v,v.quaternion.clone()]);const tip=hand.children[0]??hand;this.reach({up,low,foot:hand,toe:tip},n.clone().lerp(goals[i],w),pole.normalize(),tip.getWorldPosition(V3()).sub(n).normalize())})};
+    const hands=(goals,w)=>{p.root.updateMatrixWorld(true);p.arms.forEach(([up,low,hand],i)=>{if(!goals[i]||w<=.01)return;const n=hand.getWorldPosition(V3()),e=low.getWorldPosition(V3()),o=up.getWorldPosition(V3()),c=goals[i].clone().sub(o).normalize(),out=V3((i?-1:1)*Math.cos(q.heading),-.35,(i?1:-1)*Math.sin(q.heading)),pole=e.sub(o).normalize().multiplyScalar(.4).add(out);pole.addScaledVector(c,-pole.dot(c));for(const v of [up,low,hand])p.undo.push([v,v.quaternion.clone()]);this.reach({up,low,foot:hand},n.clone().lerp(goals[i],w),pole.normalize(),'hand')})};
     // In the air his arms are out for balance, below the ball: nobody handles it.
     if(p.t===S.shooter&&S.header){const u=time-S.release,w=step(-.5,-.28,u)*(1-step(.3,.6,u))*.92;if(w>0){p.root.updateMatrixWorld(true);const c=B.spine.at(-1).getWorldPosition(V3()),h=q.heading;hands([1,-1].map(s=>c.clone().add(V3(Math.cos(h)*.46*s+Math.sin(h)*.24,-.08+.1*s,-Math.sin(h)*.46*s+Math.cos(h)*.24))),w)}}
-    // The scorer runs off with his arms spread, then throws both fists up as he leaps.
-    if(p.t===S.shooter&&S.kind==='goal'){const u=time-S.arrive,w=step(.55,1,u);if(w>0){p.root.updateMatrixWorld(true);const c=B.neck.getWorldPosition(V3()),h=q.heading,up=step(1.95,2.3,u)*(1-.35*step(2.6,2.85,u)*(1-step(3.05,3.35,u))),beat=Math.sin(u*9)*.03;hands([1,-1].map(s=>c.clone().add(V3(Math.cos(h)*lerp(.72,.27,up)*s+Math.sin(h)*.1,lerp(.04+.05*s,.5,up)+beat,-Math.sin(h)*lerp(.72,.27,up)*s+Math.cos(h)*.1))),w*.95)}}
     // The chance is gone: hands to the head.
     if(p.t===S.shooter&&S.kind!=='goal'&&!p.t.deeds.length){const w=step(S.arrive+.25,S.arrive+.75,time);if(w>0){p.root.updateMatrixWorld(true);const c=B.head.getWorldPosition(V3()),h=q.heading;hands([1,-1].map(s=>c.clone().add(V3(Math.cos(h)*.13*s+Math.sin(h)*.04,.15,-Math.sin(h)*.13*s+Math.cos(h)*.04))),w)}}
     // A chasing defender gets a hand to the runner's shirt.
     if(p.t.chase&&!p.t.slides){const me=S.at(S.shooter,time),x=me.x-at.x,z=me.z-at.z,d=Math.hypot(x,z),w=step(S.release-1.5,S.release-1.2,time)*(1-step(S.release-.5,S.release-.25,time))*(1-step(1.15,1.6,d));if(w>0){const right=x*Math.cos(q.heading)-z*Math.sin(q.heading)<0?1:0,g=V3(me.x-Math.sin(me.heading)*.14,1.22,me.z-Math.cos(me.heading)*.14),l=[null,null];l[right]=g;hands(l,w)}}
+    // Hands rest on the grass, never in it.
+    if(act>.3||p.t.deeds.length){p.root.updateMatrixWorld(true);for(const [up,low,hand] of p.arms){const n=hand.getWorldPosition(V3());if(n.y>.05)continue;for(const v of [up,low,hand])p.undo.push([v,v.quaternion.clone()]);const o=up.getWorldPosition(V3()),c=n.clone().sub(o).normalize(),pole=low.getWorldPosition(V3()).sub(o);pole.addScaledVector(c,-pole.dot(c)).add(V3(0,.05,0));this.reach({up,low,foot:hand},n.setY(.05),pole.normalize(),'hand')}}
     if(p.t===S.keeper&&S.save.saves){
       const K=S.save,w=step(S.meet-.3,S.meet-.02,time)*(1-(S.caught?step(S.meet+1.2,S.meet+1.8,time):step(S.meet+.06,S.meet+.4,time)));if(w<=0)return;
       p.root.updateMatrixWorld(true);const h=q.heading,to=K.target.clone();
       // A ball that sticks is brought to the chest.
       if(S.caught)to.lerp(p.body.spine.at(-1).getWorldPosition(V3()).add(V3(Math.sin(h)*.36,-.02,Math.cos(h)*.36)),step(S.meet,S.meet+.3,time));
-      p.arms.forEach((a,i)=>{const [up,low,hand]=a,l={up,low,foot:hand,toe:hand.children[0]??hand},n=hand.getWorldPosition(V3()),e=low.getWorldPosition(V3()),o=up.getWorldPosition(V3()),apart=V3(Math.cos(h),0,-Math.sin(h)).multiplyScalar((i?-1:1)*.1*(1-act*.6)).add(V3(0,(i?-1:1)*K.side*act*.07,0)),goal=to.clone().add(apart).addScaledVector(V3(Math.sin(h),0,Math.cos(h)),-.1).lerp(n,1-w);
-        for(const v of a)p.undo.push([v,v.quaternion.clone()]);const c=n.clone().sub(o).normalize(),pole=e.sub(o);pole.addScaledVector(c,-pole.dot(c)).addScaledVector(V3(0,-1,0),.05);this.reach(l,goal,pole.normalize(),l.toe.getWorldPosition(V3()).sub(n).normalize())});
+      p.arms.forEach((a,i)=>{const [up,low,hand]=a,l={up,low,foot:hand},n=hand.getWorldPosition(V3()),e=low.getWorldPosition(V3()),o=up.getWorldPosition(V3()),apart=V3(Math.cos(h),0,-Math.sin(h)).multiplyScalar((i?-1:1)*.1*(1-act*.6)).add(V3(0,(i?-1:1)*K.side*act*.07,0)),goal=to.clone().add(apart).addScaledVector(V3(Math.sin(h),0,Math.cos(h)),-.1).lerp(n,1-w);
+        for(const v of a)p.undo.push([v,v.quaternion.clone()]);const c=n.clone().sub(o).normalize(),pole=e.sub(o);pole.addScaledVector(c,-pole.dot(c)).addScaledVector(V3(0,-1,0),.05);this.reach(l,goal,pole.normalize(),'hand')});
     }
   }
   // How far each kick or touch of the captured moves is from this very ball; the leg makes up for it.
@@ -623,6 +665,8 @@ export class MatchFilm{
     const a=l.up.getWorldPosition(V3()),b=l.low.getWorldPosition(V3()),c=l.foot.getWorldPosition(V3()),A=a.distanceTo(b),B=b.distanceTo(c),line=goal.clone().sub(a),R=clamp(line.length(),Math.abs(A-B)+.02,(A+B)*.995);line.normalize();
     const x=(A*A+R*R-B*B)/(2*R),y=Math.sqrt(Math.max(0,A*A-x*x)),side=pole.clone().addScaledVector(line,-pole.dot(line)).normalize(),knee=a.clone().addScaledVector(line,x).addScaledVector(side,y),end=a.clone().addScaledVector(line,R);
     const facing=l.foot.getWorldQuaternion(new T.Quaternion());aim(l.up,l.low,knee.clone().sub(a).normalize());aim(l.low,l.foot,end.clone().sub(l.low.getWorldPosition(V3())).normalize());
+    // A hand goes with its forearm; the wrist is never left behind.
+    if(toe==='hand')return;
     if(toe){l.foot.quaternion.copy(l.foot.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(facing));l.foot.updateMatrixWorld(true)}
     else{const d=end.clone().sub(knee).normalize(),n=side.clone().addScaledVector(d,-side.dot(d)).normalize();toe=d.multiplyScalar(Math.cos(angle)).addScaledVector(n,Math.sin(angle))}
     aim(l.foot,l.toe,toe.clone().normalize());
@@ -630,7 +674,7 @@ export class MatchFilm{
   // A planted foot stays where it was put down until the body has passed over it.
   plant(p,time){
     const S=this.script,dt=time-(p.last??-9);p.last=time;const fresh=dt<0||dt>.2;
-    const air=p.t===S.keeper&&!S.save.wide&&time>S.save.start+.1||(p.t===S.shooter&&S.header||p.t.contest)&&Math.abs(time-S.release)<.34||p.t.wall&&Math.abs(time-S.release-.38)<.3||p.t.leaps?.some(v=>Math.abs(time-v)<.3)||p.t.deeds.some(d=>d.ground&&time>S.begin+d.at*.05-.02&&time<S.begin+d.at*.05+d.ground);
+    const air=p.t===S.keeper&&!S.save.wide&&time>S.save.start+.1||(p.t===S.shooter&&S.header||p.t.contest)&&Math.abs(time-S.release)<.34||p.t.wall&&Math.abs(time-S.release-.38)<.3||p.t.leaps?.some(v=>Math.abs(time-v)<.26)||p.t.deeds.some(d=>d.ground&&time>S.begin+d.at*.05-.02&&time<S.begin+d.at*.05+d.ground);
     p.root.updateMatrixWorld(true);const hit=p.t.strikes.find(v=>Math.abs(v.at-time)<.2)??p.t.taps.find(v=>Math.abs(v.at-time)<.2);
     p.legs.forEach((l,i)=>{
       if(fresh){l.lock=null;l.shift.set(0,0,0)}
@@ -639,6 +683,11 @@ export class MatchFilm{
       if(hit&&(hit.foot>0)===(i===1)&&hit.fix){
         const w=1-step(.02,.2,Math.abs(hit.at-time)),a=l.up.getWorldPosition(V3()),pole=l.low.getWorldPosition(V3()).sub(a),d=n.clone().sub(a).normalize();pole.addScaledVector(d,-pole.dot(d));if(pole.lengthSq()<1e-5)pole.set(Math.sin(p.now[0].heading),0,Math.cos(p.now[0].heading));
         l.lock=null;l.shift.multiplyScalar(Math.exp(-dt/.07));keep();const goal=n.clone().addScaledVector(hit.fix,w).add(l.shift);goal.y=Math.max(goal.y,.1);this.reach(l,goal,pole.normalize(),l.toe.getWorldPosition(V3()).sub(n).normalize());return;
+      }
+      // The blocking leg is thrown at the line of the shot, a hand's breadth late.
+      if(p.t.blocks===i){
+        const w=step(S.release-.16,S.release+.05,time)*(1-step(S.release+.14,S.release+.42,time));
+        if(w>0){const a=l.up.getWorldPosition(V3()),pole=l.low.getWorldPosition(V3()).sub(a),d=n.clone().sub(a).normalize();pole.addScaledVector(d,-pole.dot(d));if(pole.lengthSq()<1e-4)pole.set(Math.sin(p.now[0].heading),.3,Math.cos(p.now[0].heading));l.lock=null;l.shift.set(0,0,0);keep();this.reach(l,n.clone().lerp(p.t.stop,w),pole.normalize(),l.toe.getWorldPosition(V3()).sub(n).normalize());return}
       }
       if(air){l.lock=null;l.shift.set(0,0,0);if(air)return}
       const down=n.y<(l.lock?.15:.125)*p.root.scale.x;
