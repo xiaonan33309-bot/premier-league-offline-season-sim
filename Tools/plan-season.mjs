@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import '../Touchline/Resources/ratings.js';
 import '../Touchline/Resources/engine.js';
-import {matches,matchInput,res} from './season-replay-core.mjs';
+import {matches,matchInput,requireMatches,res} from './season-replay-core.mjs';
 const arg=k=>process.argv.find(a=>a.startsWith('--'+k+'='))?.split('=')[1];
 const read=f=>JSON.parse(fs.readFileSync(new URL('../Touchline/Resources/'+f,import.meta.url)));
 export function planSeason(model,{list=matches}={}){
@@ -20,6 +20,7 @@ export function planSeason(model,{list=matches}={}){
   });
 }
 if(import.meta.url===`file://${process.argv[1]}`){
+  requireMatches();
   const model=arg('model')?JSON.parse(fs.readFileSync(arg('model'))):read('model.json');
   const rows=planSeason(model),mean=k=>rows.reduce((a,r)=>a+r[k],0)/rows.length;
   console.log(JSON.stringify({matches:rows.length,rps:{forecast:+mean('rpsF').toFixed(4),plan:+mean('rps').toFixed(4)},logLoss:{forecast:+mean('llF').toFixed(4),plan:+mean('ll').toFixed(4)}}));

@@ -1446,8 +1446,22 @@ function tactics(s,side,kind,value,now=s.start+s.elapsed){
     if(s.replayPitch)recordPitch(s,Math.max(s.elapsed,Math.floor(now-s.start)),s.next,true);
   }else s.pending[side]=value;
 }
+function vacancyPairs(s,side){
+  const t=s.teams[side],group=[];
+  for(const [id,slot] of Object.entries(t.injuryVacancies||{})){
+    if(t.ids[slot]!==null||t.subs+group.length>=5)continue;
+    const role=t.squad[id].role;
+    const choices=t.bench.map(k=>t.squad[k]).filter(p=>selectable(p)&&!p.appeared&&(p.role==='GK')===(slot===0)&&
+      ![...t.ids,...group.map(pair=>pair.in)].some(k=>k&&t.squad[k].number===p.number));
+    choices.sort((a,b)=>Number(b.role===role)-Number(a.role===role)||b.skill.rating-a.skill.rating||a.number-b.number);
+    if(choices.length)group.push({out:id,in:choices[0].id});
+  }
+  return group.length?group:null;
+}
 function stoppage(s){
   for(let i=0;i<2;i++){const t=s.teams[i];let pairs=s.pending[i];
+    // An assistant taking over also fills a place the manager left empty after an injury.
+    if(!pairs&&s.autoManage&&s.controlled===i&&s.incidents?.subSide!==i)pairs=vacancyPairs(s,i);
     if(!pairs&&(s.controlled!==i||s.autoManage)&&s.incidents?.subSide!==i&&t.autoStep<3&&s.play>=[3500,4100,4750][t.autoStep]){
       t.autoStep++;
       const priority=id=>{
@@ -1742,7 +1756,7 @@ function injuryStop(s,side,id,withdraw){
   if(team.subs>=5)event.reason='noSubstitutions';
   else if(team.windows>=3)event.reason='noWindow';
   else if(!candidates.length)event.reason='noReplacement';
-  else if(side!==s.controlled||slot===0||team.ids.filter(Boolean).length<7){
+  else if(side!==s.controlled||s.autoManage||slot===0||team.ids.filter(Boolean).length<7){
     const group=Array.from(s.pending[side]||[]);
     if(!group.some(pair=>pair.out===id))group.push({out:id,in:candidates[0].id});
     try{validatePairs(s,side,group);applySubs(s,side,group,false)}

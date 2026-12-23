@@ -88,6 +88,20 @@ test('AI and keeper withdrawals replace immediately when permitted, while limits
     assert.equal(team.ids.filter(Boolean).length,10);
   }
 });
+test('an assistant replaces an injured player of the managed side, also in a place left empty before it took over',()=>{
+  const s=game(),team=s.teams[0],id=team.ids[4];s.autoManage=true;
+  force(s,0,4,true);
+  assert.equal(team.squad[id].injury,'withdrawn');
+  assert.equal(team.subs,1);assert.equal(team.ids.filter(Boolean).length,11);
+  const late=game(),side=late.teams[0],out=side.ids[4];
+  force(late,0,4,true);
+  assert.equal(side.ids.filter(Boolean).length,10);
+  late.autoManage=true;
+  for(let i=0;i<600&&!side.subs;i++)Engine.advance(late,late.start+late.next);
+  assert.equal(side.ids.filter(Boolean).length,11);
+  assert.ok(late.events.some(e=>e.kind==='sub'&&e.side===0&&e.a===out));
+  assert.deepEqual(side.injuryVacancies,{});
+});
 test('a seven-player team may replace an injured player, and otherwise abandons immediately',()=>{
   for(const available of [true,false]){
     const s=game(),team=s.teams[0];

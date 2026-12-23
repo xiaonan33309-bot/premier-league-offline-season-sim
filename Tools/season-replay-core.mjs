@@ -88,7 +88,11 @@ function squad(side,other,minutes){
   return list.slice(0,60).map((p,i)=>({...p,club:side.club,number:i+1,statsCovered:true,availability:'available',
     stats:{...p.stats,minutes:minutes.get(p.id)||0},...(PR[p.id]?{ratings:PR[p.id]}:{})}));
 }
-export const matches=D.matches;
+// Only fixtures of the bundled league: the results file still holds the Serie A season it came with.
+export const matches=D.matches.filter(m=>league.fixtures.some(f=>f.id===m.id));
+export function requireMatches(){
+  if(!matches.length)throw Error('Tools/season-replay-2026.json has no fixtures of the bundled league: it needs this season\'s scores and line-ups (ids as in season.json) before the season can be replayed.');
+}
 export const res=([h,a])=>h>a?0:h===a?1:2;
 const forecastCache=new Map();
 // Walk-forward forecasts for a rating model's parameters (cached: training keeps them fixed).
