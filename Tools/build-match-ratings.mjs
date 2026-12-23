@@ -19,8 +19,10 @@ const decisive=['goals_scored','assists','red_cards','own_goals'];
 
 // BPS of a usual 90 minutes in each line, and rating points per BPS point (the spread of the
 // simulated ratings, sd .68, over the spread of BPS). `--dry` prints both for the season read.
-export const usual={GK:16,DF:15,MF:14,FW:13};
-export const perPoint={GK:.068,DF:.062,MF:.062,FW:.055};
+// Measured on the 159 matches of gameweeks 1-16 of 2026/27. After changing them, delete
+// Models/match-ratings.json so that every published fixture is rated again.
+export const usual={GK:15.8,DF:13.4,MF:19.7,FW:20.4};
+export const perPoint={GK:.061,DF:.059,MF:.061,FW:.038};
 export const ratingOf=(bps,minutes,line)=>
   Math.round(10*Math.min(10,Math.max(3,6.6+perPoint[line]*(bps-usual[line]*Math.min(90,minutes)/90))))/10;
 
