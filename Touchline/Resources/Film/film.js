@@ -233,7 +233,7 @@ class Script{
           // Lost it: he turns and goes after the man, then after the pass.
           // At full speed past a man on the ground he needs a few strides before he can stop and turn.
           // Hurdling the man on the ground he passes behind him, not through him.
-          const run=slid&&!C.deeds.length,e=(way[0]*-u[1]+way[1]*u[0]>0?-1.8:1.8)*(this.steal?0:1),aside=[-u[1]*e,u[0]*e],late=run?.8:C.deeds.length?.3:manner==='body'?.6:.35;if((i-m.from)*D<late)steer(m,run?[m.p[0]+u[0]*4+aside[0],m.p[1]+u[1]*4+aside[1]]:manner==='body'?[m.p[0]+u[0]*.5+u[1]*this.tackle.hold*1.5,m.p[1]+u[1]*.5-u[0]*this.tackle.hold*1.5]:[m.p[0]+m.v[0]*.3,m.p[1]+m.v[1]*.3],run?3.8:2.5,6);
+          const run=slid&&!C.deeds.length,e=(way[0]*-u[1]+way[1]*u[0]>0?-1.8:1.8)*(this.steal?0:1),aside=[-u[1]*e,u[0]*e],late=run?.8:C.deeds.length?.3:manner==='body'?.6:this.steal?.15:.35;if((i-m.from)*D<late)steer(m,run?[m.p[0]+u[0]*4+aside[0],m.p[1]+u[1]*4+aside[1]]:manner==='body'?[m.p[0]+u[0]*.5+u[1]*this.tackle.hold*1.5,m.p[1]+u[1]*.5-u[0]*this.tackle.hold*1.5]:[m.p[0]+m.v[0]*.3,m.p[1]+m.v[1]*.3],run?3.8:2.5,6);
           else if(state==='kept')steer(m,keep([ball[0]-7,ball[1]+(Math.sign(m.p[1]-h.p[1])||1)*4]),4.6,5);
           else{const q=toward(ball,m.p);steer(m,[ball[0]+q[0]*1.7,ball[1]+q[1]*1.7],state==='loose'||state==='carry'?5:3.6,5)}
         }else if(t.side===this.attack){
@@ -241,7 +241,7 @@ class Script{
             // A run to be played to: into the box when the ball is wide, away from it when the ball comes down the middle.
             const wide=Math.abs(ball[1]-34)>9,s=Math.sign(m.p[1]-ball[1])||1,last=Math.max(ball[0]+1,...mates.map(q=>of(q).p[0]));
             steer(m,keep([Math.min(last,ball[0]+(wide?5:4),99),wide?lerp(34,ball[1],.18)+(m.p[1]>34?2:-2):ball[1]+s*10]),5.6);
-          }else{const q=mate?h.p:ball,k=toward(q,ball);const r=state==='kept'?2.4:state==='pass'?3.4:5.5;steer(m,keep([q[0]+k[0]*r-.8,q[1]+k[1]*r]),since<.6?3:state==='kept'?5:4.2)}
+          }else{const q=mate?h.p:ball,k=toward(q,ball);const r=state==='kept'?2.4:state==='pass'?5:6.5;steer(m,keep([q[0]+k[0]*r-.8,q[1]+k[1]*r]),since<.6?2.4:state==='kept'?5:3.2)}
         }else if(since<(t===shut?held:.15)){
           const j=mates.indexOf(t);
           if(t===shut){
@@ -304,9 +304,9 @@ class Script{
       return line.map((_,i)=>{let x=0,z=0,sum=0;for(let k=-8;k<=8;k++){const q=line[clamp(i+k,0,n)],w=Math.exp(-k*k/28);x+=q[0]*w;z+=q[1]*w;sum+=w}return [x/sum,z/sum]});
     });
     this.stage(raw,from,D,n);this.plan(raw,from,D,n,dir);
-    const goal=this.kind==='goal',side=this.start.z<34?-1:1,runs=[...this.tracks.keys()].filter(i=>this.tracks[i].side===this.attack&&!this.tracks[i].keeper&&this.tracks[i]!==this.shooter);
-    // The scorer runs towards the corner; the five nearest go to him, the rest follow at a jog.
-    const party=[clamp(strike[0]+3,60,100),clamp(strike[1]+side*17,3,65)],late=Math.min(n,Math.round((this.arrive-from)/D));
+    const goal=this.kind==='goal',runs=[...this.tracks.keys()].filter(i=>this.tracks[i].side===this.attack&&!this.tracks[i].keeper&&this.tracks[i]!==this.shooter);
+    // The scorer runs towards the corner by the main stand, so the cameras get his face; the five nearest go to him, the rest follow at a jog.
+    const party=[clamp(strike[0]+3,60,100),clamp(strike[1]-17,3,65)],late=Math.min(n,Math.round((this.arrive-from)/D));
     runs.sort((a,b)=>Math.hypot(raw[a][late][0]-party[0],raw[a][late][1]-party[1])-Math.hypot(raw[b][late][0]-party[0],raw[b][late][1]-party[1]));
     const place=this.tracks.map(()=>null);runs.forEach((k,j)=>{const a=j*2.4+.6,d=j<5?1.6+.25*(j%2):4+j*.8;place[k]=[party[0]-Math.abs(Math.cos(a))*d,party[1]+Math.sin(a)*d]});
     const now=this.tracks.map(()=>null);for(const t of this.tracks)t.path=[];
@@ -1190,7 +1190,7 @@ const w=S.tackle.way,me=S.at(S.winner,time),he=S.at(S.shooter,time),q=ease(k),on
     for(const p of this.people){const main=p.t===S.shooter||p.t===S.keeper,d=Math.hypot(p.root.position.x-cam.x,p.root.position.z-cam.z);p.root.visible=main?d>.7:d>3}
     if(c.name==='joy'){const o=this.people.find(q=>q.t===S.shooter).root.position,ax=o.x-cam.x,az=o.z-cam.z,l=Math.hypot(ax,az);
       // Only the scorer between the lens and his celebration.
-      for(const p of this.people){if(p.t===S.shooter)continue;if(p.t.side!==S.attack&&p.t!==S.keeper){p.root.visible=false;continue}const bx=p.root.position.x-cam.x,bz=p.root.position.z-cam.z,u=(bx*ax+bz*az)/l;if(u<l&&Math.abs(bx*az-bz*ax)/l<.8)p.root.visible=false}}
+      for(const p of this.people){if(p.t===S.shooter)continue;if(p.t.side!==S.attack){p.root.visible=false;continue}const bx=p.root.position.x-cam.x,bz=p.root.position.z-cam.z,u=(bx*ax+bz*az)/l;if(u<l&&Math.abs(bx*az-bz*ax)/l<.8)p.root.visible=false}}
     const b=S.ball(time);
     if(S.caught&&time>S.release){
       // A shot straight at him stays in his gloves.
