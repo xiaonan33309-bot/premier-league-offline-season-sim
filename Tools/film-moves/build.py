@@ -180,6 +180,41 @@ def swing(a):
         i=3+4*B.index(b);q=a[:,i:i+4]*np.where(a[:,i:i+4]@a[0,i:i+4]<0,-1,1)[:,None];m=q.mean(0);m/=np.linalg.norm(m);d=qm(np.broadcast_to(inv(m),q.shape),q);d*=np.where(d[:,3:]<0,-1,1)
         w=np.arccos(np.clip(d[:,3],-1,1));u=d[:,:3]/(np.sin(w)[:,None]+1e-9);w=np.minimum(w*more,1.);a[:,i:i+4]=qm(np.broadcast_to(m,q.shape),np.concatenate([u*np.sin(w)[:,None],np.cos(w)[:,None]],1))
     return a
+def loose(a):
+    # The markers put knees and elbows some degrees more bent than they were: nobody walked upright, or let an arm
+    # hang. The least bend in a clip is taken for a straight leg (6 degrees) and a hanging arm (14). Feet keep
+    # their turn, and the way from hip to ankle stays, so he only stands taller.
+    a=a.copy();P,Q=fk(a);before=np.minimum(P['LeftFoot'][:,1],P['RightFoot'][:,1]);v=np.linalg.norm(np.gradient(np.stack([g(P['Hips'][:,i],.2) for i in(0,2)],1),axis=0),axis=1)*30;slow=np.clip((2.6-v)/1.,0,1)
+    col=lambda b:slice(3+4*B.index(b),7+4*B.index(b));own=lambda b,w:qm(inv(fk(a)[1][R['parent'][b]]),w)
+    def about(ax,z):return np.concatenate([ax*np.sin(z/2)[:,None],np.cos(z/2)[:,None]],1)
+    for s in('Left','Right'):
+        for up,low,end,least,most in((s+'UpLeg',s+'Leg',s+'Foot',6,20),(s+'Arm',s+'ForeArm',s+'Hand',14,26)):
+            P,Q=fk(a);u=P[low]-P[up];f=P[end]-P[low];ax=np.cross(u,f);n=np.linalg.norm(ax,axis=1);k=np.degrees(np.arctan2(n,(u*f).sum(1)));ax/=n[:,None]
+            e=np.clip((110-k)/60,0,1);leg='Leg' in low;z=np.radians(np.clip(np.percentile(k,4)-least,-10,most)*e*e*(3-2*e))
+            # Hands held up in front of him are for running, not for a stroll.
+            if not leg:z=np.maximum(z,np.radians(g(np.clip(k-42,0,90)*.75*slow,.12)))
+            foot=Q[end].copy()
+            if leg:a[:,col(up)]=own(up,qm(about(ax,z/2),Q[up]))
+            a[:,col(low)]=own(low,qm(about(ax,-z/2 if leg else -z),Q[low]))
+            if leg:a[:,col(end)]=own(end,foot)
+    P,_=fk(a);a[:,1]+=g(before-np.minimum(P['LeftFoot'][:,1],P['RightFoot'][:,1]),.06);return a
+def upright(a,most):
+    # Men who watch the ball carry the chest over the hips and the head up; the captured ones often looked at the floor.
+    # A trunk bent forward further than `most` degrees at walking pace is brought back, and the head goes level.
+    a=a.copy();col=lambda b:slice(3+4*B.index(b),7+4*B.index(b))
+    def about(ax,z):return np.concatenate([ax*np.sin(z/2)[:,None],np.cos(z/2)[:,None]],1)
+    def turned(b,ax,z):_,Q=fk(a);a[:,col(b)]=qm(inv(Q[R['parent'][b]]),qm(about(ax,z),Q[b]))
+    P,Q=fk(a);v=np.linalg.norm(np.gradient(np.stack([g(P['Hips'][:,i],.2) for i in(0,2)],1),axis=0),axis=1)*30;slow=np.clip((3.4-v)/1.2,0,1)
+    f=qr(qm(Q['Hips'],np.broadcast_to(inv(Q0['Hips'][0]),Q['Hips'].shape)),[0,0,1.]);f[:,1]=0;f/=np.linalg.norm(f,axis=1)[:,None];ax=np.cross([0,1.,0],f)
+    d=P['LeftArm']+P['RightArm']-P['LeftUpLeg']-P['RightUpLeg'];lean=np.degrees(np.arctan2((d*f).sum(1),d[:,1]));back=np.radians(g(np.clip(lean-most,0,40)*.85*slow,.1))
+    for b,w in(('Spine',.4),('Spine1',.35),('Spine2',.25)):turned(b,ax,-back*w)
+    _,Q=fk(a);h=qr(qm(Q['Head'],np.broadcast_to(inv(Q0['Head'][0]),Q['Head'].shape)),[0,0,1.]);dip=np.degrees(np.arcsin(np.clip(-h[:,1],-1,1)));x=np.cross([0,1.,0],h);x/=np.linalg.norm(x,axis=1)[:,None]
+    lift=np.radians(g(np.clip(dip-6,-30,40)*.8,.1))
+    for b,w in(('Neck',.5),('Head',.5)):turned(b,x,-lift*w)
+    return a
+def under(P,Q,s):
+    # How high the heel and the ball of a foot are.
+    return np.stack([(P[s+'Foot']+qr(qm(Q[s+'Foot'],inv(np.broadcast_to(Q0[s+'Foot'][0],Q[s+'Foot'].shape))),[0,-.115,-.05]))[:,1],P[s+'ToeBase'][:,1]-.02])
 def tread(P,Q):
     # Which foot stands on the ground: its lowest point, heel or ball of the foot, is down and at rest.
     v=np.linalg.norm(np.gradient(np.stack([g(P['Hips'][:,i],.1) for i in(0,2)],1),axis=0),axis=1)*30;out=[]
@@ -200,7 +235,9 @@ def tread(P,Q):
 if __name__=='__main__':
     # Not used: basketball (102), where the arms are busy with a ball, runs with arms that hardly swing,
     # and subject 104, whose feet were lost in every step.
-    loco='16_08 16_55 16_11 16_13 16_17 16_19 16_15 16_33 35_17 35_19 127_03 127_06 127_09 127_11 127_13 127_14 127_15 127_16 127_18 127_20 128_02 128_03 128_05 128_06 141_01 141_20 141_31 141_32 143_01 143_02 143_04 143_39 139_02 139_12 38_03 Rushed_FR Rushed_BR Rushed_SR WideLegs_SR Crouched_SR OnToesCrouched_FR OnToesCrouched_BR OnToesCrouched_SR OnToesCrouched_ID Neutral_SR Neutral_FW Neutral_FR Neutral_BR Neutral_SW Neutral_TR1 Neutral_ID WideLegs_ID'.split()
+    loco='16_08 16_55 16_11 16_13 16_17 16_19 16_15 16_33 35_17 35_19 127_03 127_06 127_09 127_11 127_13 127_14 127_15 127_16 127_18 127_20 128_02 128_03 128_05 128_06 141_01 141_20 141_31 141_32 143_01 143_02 143_04 143_39 139_02 139_12 38_03 Rushed_FR Rushed_BR Rushed_SR WideLegs_SR Crouched_SR OnToesCrouched_FR OnToesCrouched_BR OnToesCrouched_SR OnToesCrouched_ID Neutral_SR Neutral_FW Neutral_FR Neutral_BR Neutral_SW Neutral_TR1 38_04 40_02 41_02 09_12'.split()
+    # Standing and waiting: a man who stays where he is plays one of these through.
+    idle=['Neutral_ID','WideLegs_ID','77_02','113_21']
     act=['10_01','10_02','10_03','10_05','10_06','11_01','block','Star_ID','16_03','13_39','140_01','140_02','dive high','dive low','slide','128_11','127_23','124_06','127_21','18_05','19_05']
     trim={'141_33':(0,6),'143_39':(0,5),'143_40':(0,5),'139_02':(1,6),'140_01':(.8,5.6),'140_02':(1.1,5.8),'Star_ID':(1,5),'WildArms_FR':(4,16),'Elated_FR':(4,16),'Aeroplane_FR':(4,16),'WideLegs_SR':(4,14),'Crouched_SR':(4,12),
           'Rushed_FR':(3.3,20),'Rushed_BR':(3.3,16),'Rushed_SR':(2,16),'OnToesCrouched_FR':(3.3,12),'OnToesCrouched_BR':(3.3,16),'OnToesCrouched_SR':(3.3,18),'OnToesCrouched_ID':(0,3),'Neutral_SR':(3.3,12),'Neutral_FW':(4,22),'Neutral_FR':(4,24),'Neutral_BR':(4,18),'Neutral_SW':(4,16),'Neutral_TR1':(4,44),'Neutral_ID':(1,13),'WideLegs_ID':(1,10),'124_06':(1.6,5.3),'18_05':(.4,3.6),'19_05':(.4,3.6)}
@@ -209,7 +246,7 @@ if __name__=='__main__':
     # Ways of running for joy: only the man who has scored picks from these.
     joy=['WildArms_FR','Elated_FR','Aeroplane_FR']
     rows=[];index=[]
-    for n in [x for x in loco+joy+act if x in C]:
+    for n in [x for x in loco+joy+act+idle if x in C]:
         a=C[n].copy()
         if n in trim:a=a[int(trim[n][0]*30):int(trim[n][1]*30)]
         if n not in act[:6] and 'dive' not in n:a=mend(a,n)
@@ -221,11 +258,12 @@ if __name__=='__main__':
             for k in range(1,len(q)):
                 if q[k]@q[k-1]<0:q[k]*=-1
         if n in loco:a=swing(a)
+        if n in loco+idle:a=upright(loose(a) if 'Crouched' not in n else a,16 if 'Crouched' in n else 5)
         P,Q=fk(a);ankle=np.minimum(P['LeftFoot'][:,1],P['RightFoot'][:,1])
         if 'dive' not in n:
             if n in ups:floor=np.median(ankle[-20:])-.09
             elif n in roll:floor=0
-            else:floor=np.percentile(ankle,8)-.088
+            else:floor=np.percentile(np.minimum(*[under(P,Q,s).min(0) for s in('Left','Right')]),10)
             if n in ups or n in roll:
                 # Some part of him is always on the grass.
                 floor=g(lowest(P),.12)
@@ -241,18 +279,18 @@ if __name__=='__main__':
         s,co=np.sin(h),np.cos(h)
         loc=lambda p:np.stack([(p[:,0]-rx)*co-(p[:,2]-rz)*s,p[:,1],(p[:,0]-rx)*s+(p[:,2]-rz)*co],1)
         u=np.stack([0*h,np.sin(-h/2),0*h,np.cos(h/2)],1);hq=qm(u,a[:,3:7])
-        kind=2 if n in act else 3 if n in joy else 1
+        kind=2 if n in act else 3 if n in joy else 5 if n in idle else 6 if 'Crouched' in n else 1
         q=a[:,3:].copy();q[:,:4]=hq
         for i in range(len(B)):
             z=q[:,i*4:i*4+4];z*=np.where(z[:,3:]<0,-1,1)
         index.append([n,sum(map(len,rows)),len(a),kind]);rows.append(np.concatenate([np.stack([rx-rx[0],rz-rz[0],h],1),loc(a[:,:3]),loc(P['LeftFoot']),loc(P['RightFoot']),q[:,[i for i in range(len(B)*4) if i%4<3]],loc(P['LeftHand']),loc(P['RightHand']),tread(P,Q)],1))
-    # Running straight on: whole strides at a few speeds, from three men, all beginning at the same moment of the stride.
+    # Walking and running straight on: whole strides at a few speeds, from three men, all beginning at the same moment of the stride.
     import run
-    U=run.Runs(globals());speeds=[2.4,3.4,4.9,6.4,7.8,9.2];rates=[];men=[(['09_01','09_02','09_03','09_06'],0.),(['128_02','128_03'],.3),(['16_35','35_17','35_19'],.3)]
-    for m,(names,keep) in enumerate(men):
-        S=U.stride([C[n] for n in names])
+    U=run.Runs(globals());stroll=[.7,1.1,1.5,2.];speeds=stroll+[2.4,3.4,4.9,6.4,7.8,9.2];rates=[];men=[(['09_01','09_02','09_03','09_06'],0.,['08_05','07_12']),(['128_02','128_03'],.3,['35_01','35_02']),(['16_35','35_17','35_19'],.3,['16_47','16_15'])]
+    for m,(names,keep,walks) in enumerate(men):
+        S=U.stride([C[n] for n in names]);W=U.stride([C[n] for n in walks])
         for v in speeds:
-            a,on,rate=U.at(v,S,keep);P,Q=fk(a);z=np.arange(len(a))*v/rate/len(a);o=0*z;q=a[:,3:].copy()
+            a,on,rate=U.at(v,W,.25,True) if v in stroll else U.at(v,S,keep);P,Q=fk(a);z=np.arange(len(a))*v/rate/len(a);o=0*z;q=a[:,3:].copy()
             for i in range(len(B)):
                 w=q[:,i*4:i*4+4];w*=np.where(w[:,3:]<0,-1,1)
             index.append([f'run {m} {v}',sum(map(len,rows)),len(a),4]);rows.append(np.concatenate([np.stack([o,z,o],1),a[:,:3],P['LeftFoot'],P['RightFoot'],q[:,[i for i in range(len(B)*4) if i%4<3]],P['LeftHand'],P['RightHand'],on],1))
@@ -287,5 +325,5 @@ if __name__=='__main__':
     print('getup',best);apex={n:int(starts[n][0]+C[n][:,1].argmax()) for n in('16_03','13_39','127_21')};apex['124_06']=int(starts['124_06'][0]+C['124_06'][48:159,1].argmax())
     M=np.concatenate(rows);print(M.shape,np.abs(M).max(0)[:12].round(2))
     scale=np.array([1000]*2+[2000]+[4000]*9+[32767]*(len(B)*3)+[4000]*6+[1]*2);Z=np.clip(np.round(M*scale),-32767,32767).astype('<i2')
-    head=json.dumps({'bones':B,'fps':30,'width':M.shape[1],'clips':index,'kicks':kicks,'getup':best[2:],'apex':apex,'pair':pair,'moves':{n:list(starts[n]) for n in('slide','128_11','127_23','18_05','19_05','block','Star_ID')},'run':{'speeds':speeds,'rates':rates,'men':len(men),'from':starts[f'run 0 {speeds[0]}'][0],'length':run.N},'dives':[starts['dive low'][0],starts['dive high'][0]]}).encode();head+=b' '*((4-len(head)%4)%4)
+    head=json.dumps({'bones':B,'fps':30,'width':M.shape[1],'clips':index,'kicks':kicks,'getup':best[2:],'apex':apex,'pair':pair,'moves':{n:list(starts[n]) for n in('slide','128_11','127_23','18_05','19_05','block','Star_ID')},'run':{'speeds':speeds,'walks':len(stroll),'rates':rates,'men':len(men),'from':starts[f'run 0 {speeds[0]}'][0],'length':run.N},'dives':[starts['dive low'][0],starts['dive high'][0]]}).encode();head+=b' '*((4-len(head)%4)%4)
     open(sys.argv[2],'wb').write(np.uint32(len(head)).tobytes()+head+Z.tobytes());print(len(Z.tobytes())/1e6,'MB')

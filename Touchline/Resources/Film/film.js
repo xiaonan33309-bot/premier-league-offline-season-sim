@@ -202,17 +202,17 @@ class Script{
         else if(goal&&after>2.9&&t===this.shooter)want=Math.PI*1.04;
         else if(goal&&after>.35&&place[k]&&q.pace<1){const c=now[this.tracks.indexOf(this.shooter)];want=Math.atan2(c.x-x,c.z-z)}
         // A defender near the ball stays goal-side and half-turned towards it, on his toes, and gives ground.
-        else if(t.side!==this.attack&&!t.keeper&&!t.wall&&q.pace<3.2&&Math.hypot(ball.x-x,ball.z-z)<11)want=toBall+(z<ball.z?1:-1)*.5;
+        else if(t.side!==this.attack&&!t.keeper&&!t.wall&&q.pace<(t.along?2.2:2.8)&&Math.hypot(ball.x-x,ball.z-z)<8)want=toBall+(z<ball.z?1:-1)*.5;
         // Waiting for a pass he stands and moves off side-on, so that he sees passer and goal; running on to it his hips stay half open.
         else if(t.watch?.some(w=>time>w.from&&time<w.to)&&q.pace<7){const w=t.watch.find(w=>time>w.from&&time<w.to),base=q.pace>1.2?along:Math.PI/2,o=wrap(toBall-base);w.side??=Math.sign(o)||1;want=base+w.side*Math.min(1.25,Math.abs(o))*lerp(.8,.28,step(w.play-.35,w.play+.35,time))*(1-.75*step(2.2,3.6,q.pace))}
         // Short adjustments are made facing the play; longer runs facing the way.
-        else want=q.pace>1.5||after>.5&&q.pace>.4?along:toBall;
+        else{const back=Math.abs(wrap(along-toBall))>2.1;t.along=q.pace>(t.along?.55:.8)*(back&&after<.5?2:1);want=t.along?along:q.pace>.3&&old?old.heading:toBall}
         const turn=old?((want-old.heading+Math.PI*5)%(Math.PI*2))-Math.PI:0;q.spin=old?lerp(old.spin,clamp(turn*7,-6.5,6.5),.35):0;q.heading=old?old.heading+q.spin*D:want;
         // The captured run-up brings its own turn of the body.
         if(hit&&old){const k=step(hit.way[0].u-.3,hit.way[0].u+.1,time-hit.at);q.heading=old.heading+lerp(q.spin*D,wrap(want-old.heading),k)}
         if(t.doing!=null&&old)q.heading=old.heading+wrap(t.doing-old.heading)*.5;
         // Defenders near the ball and the keeper wait low, on bent knees.
-        const d=Math.hypot(ball.x-x,ball.z-z);q.low=t===this.keeper?(after>.6?0:time>this.release-2.2?.75:.82):t.side!==this.attack&&!t.wall&&!t.contest&&d<5.5&&q.pace<2.6&&after<.2?.79:0;
+        const d=Math.hypot(ball.x-x,ball.z-z);q.low=t===this.keeper?(after>.6?0:time>this.release-2.2?.75:.82):t.side!==this.attack&&!t.wall&&!t.contest&&d<4.5&&q.pace<2.4&&after<.2&&this.scene!=='freeKick'&&this.scene!=='penalty'?.8:0;
         const sin=Math.sin(q.heading),cos=Math.cos(q.heading);q.ahead=q.vx*sin+q.vz*cos;q.across=q.vx*cos-q.vz*sin;
         q.speed=q.pace;
         if(goal&&after>1.2&&t.side===this.attack&&!t.keeper&&q.pace<2.5){if(t===this.shooter){if(after<3.1)q.style=joy[0]}else if(place[k]&&q.pace>.8)q.style='Elated_FR'}
@@ -229,6 +229,19 @@ class Script{
     const ten=q=>{const x=q[0]-sx,z=q[1]-sz,d=Math.hypot(x,z)||1;return d<9.6?[sx+x/d*9.6,sz+z/d*9.6]:q};
     if(S==='freeKick')for(const t of this.tracks){if(t===this.shooter||t===this.keeper)continue;const l=line(t);if(t.wall)for(let i=0;i<=n;i++)l[i]=[...t.wall];else if(t.side!==this.attack)for(let i=0;i<=n;i++)l[i]=ten(l[i]);else{const o=[sx-1.6,sz-Math.sign(sz-34||1)*3.4];for(let i=0;i<=n;i++)l[i]=[...o]}}
     if(S==='penalty'){let j=0;for(const t of this.tracks){if(t===this.shooter||t===this.keeper)continue;const l=line(t),o=[87.3-(j%2)*.8,34+[-6.5,-4.6,4.8,6.6][j%4]],go=on(this.release);for(let i=0;i<=n;i++)l[i]=[o[0]+Math.max(0,i-go)*D*2.4,o[1]];j++}}
+    // Waiting men are never still for long: a few steps this way or that, a look, another few steps.
+    const busy=new Set([this.shooter?.id,...this.moves.flatMap(m=>[m.source,m.receiver])]);
+    for(const t of this.tracks){
+      if(t.keeper||t.wall||t===this.shooter||S==='through'||S==='corner'&&t.side===this.attack||S!=='penalty'&&S!=='freeKick'&&busy.has(t.id))continue;
+      const l=line(t),o=[0,0],a=[0,0],b=[0,0],stop=S==='penalty'?this.release-1.6:this.arrive;let next=noise(t.number,31)*1.6,begin=0,time=1,j=0;
+      for(let i=0;i<=n;i++){
+        const u=i*D;if(u>=next&&from+u<stop){a[0]=o[0];a[1]=o[1];const w=noise(t.number,j*3+41)*Math.PI*2,r=.35+noise(t.number,j*3+42)*.75;b[0]=S==='penalty'?-Math.abs(Math.cos(w))*r:Math.cos(w)*r;b[1]=Math.sin(w)*r;begin=u;time=Math.max(.9,Math.hypot(b[0]-a[0],b[1]-a[1])/.95);next=u+time+.7+noise(t.number,j*3+43)*1.9;j++}
+        if(j){const k=step(begin,begin+time,u);o[0]=lerp(a[0],b[0],k);o[1]=lerp(a[1],b[1],k)}
+        // On the move already: then this is not needed.
+        const p=l[Math.max(0,i-12)],q=l[Math.min(n,i+12)],w=1-step(.5,1.4,Math.hypot(q[0]-p[0],q[1]-p[1])/(24*D));t.idle=(t.idle??w)+(w-(t.idle??w))*.08;(t.stray??=[]).push([o[0]*t.idle,o[1]*t.idle]);
+      }
+      for(let i=0;i<=n;i++)l[i]=[l[i][0]+t.stray[i][0],l[i][1]+t.stray[i][1]];
+    }
     if(S==='through'){
       const pass=this.moves.at(-2),run=line(this.shooter),w=this.run,hit=on(this.release),land=on(pass.land),off=on(pass.release);
       // The runner: jogging on the shoulder of the last man, then away as the pass is hit.
@@ -371,8 +384,8 @@ class Script{
       if(t.joy){const [f,l]=L.moves.Star_ID;acts.push({at:on(this.arrive+3.1),end:on(this.arrive+3.1+l/L.fps-.1),frame:f,rate:1,mirror:false,blend:9})}
       t.track=L.follow(t.path,D,acts.sort((a,b)=>a.at-b.at),t.number??0);
       // Who speeds up leans into it, who runs a bend leans inwards. The captured moves have some of that already, the plain stride none.
-      const T=t.track.map((k,i)=>{const p=t.path[i],a=t.path[Math.max(0,i-4)],b=t.path[Math.min(t.path.length-1,i+4)],s=Math.sin(p.heading),c=Math.cos(p.heading),x=(b.vx-a.vx)/.4,z=(b.vz-a.vz)/.4,w=k.act||t.keeper?0:step(1.6,3.6,p.pace)*(k.run?1:.35)/9.81;return [clamp((x*c-z*s)*w*.8,-.3,.3),clamp((x*s+z*c)*w*.6,-.14,.2)]});
-      t.tilt=T.map((_,i)=>{const o=[0,0];let sum=0;for(let j=-6;j<=6;j++){const w=Math.exp(-j*j/14),v=T[clamp(i+j,0,T.length-1)];o[0]+=v[0]*w;o[1]+=v[1]*w;sum+=w}return [o[0]/sum,o[1]/sum]});
+      const T=t.track.map((k,i)=>{const p=t.path[i],a=t.path[Math.max(0,i-4)],b=t.path[Math.min(t.path.length-1,i+4)],s=Math.sin(p.heading),c=Math.cos(p.heading),x=(b.vx-a.vx)/.4,z=(b.vz-a.vz)/.4,w=k.act||t.keeper?0:step(1.6,3.6,p.pace)*(k.run?1:.35)/9.81;const side=x*c-z*s,fro=x*s+z*c;return [clamp(side*w*.8,-.3,.3),clamp(fro*w*.6,-.14,.2),k.act||t.keeper||p.style?0:clamp(side/6,-1,1)*step(1,2.6,p.pace),k.act||t.keeper||p.style?0:step(2,6,-fro)*step(.8,2.4,p.pace)]});
+      t.tilt=T.map((_,i)=>{const o=[0,0,0,0];let sum=0;for(let j=-6;j<=6;j++){const w=Math.exp(-j*j/14),v=T[clamp(i+j,0,T.length-1)];for(let c=0;c<4;c++)o[c]+=v[c]*w;sum+=w}return o.map(v=>v/sum)});
     }
     this.touches();this.guard();
   }
@@ -577,7 +590,7 @@ export class MatchFilm{
       model.traverse(o=>{if(o.isMesh&&o.material.userData.skin)skin=o.material.userData.skin});
       model.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;if(o.material.name==='Kit')o.material=dress(o.material,t,skin)});
       
-      root.scale.setScalar(.985+noise(t.number,t.side+7)*.06);this.scene.add(root);return {t,root,joints:this.moves.bones.map(n=>model.getObjectByName(n)),body0:{},legs:['Left','Right'].map(n=>({up:model.getObjectByName(n+'UpLeg'),low:model.getObjectByName(n+'Leg'),foot:model.getObjectByName(n+'Foot'),toe:model.getObjectByName(n+'ToeBase')})),undo:[],fingers:this.fingers(model),arms:['Left','Right'].map(n=>['Arm','ForeArm','Hand'].map(k=>model.getObjectByName(n+k))),body:{spine:['Spine','Spine1','Spine2'].map(n=>model.getObjectByName(n)).filter(Boolean),neck:model.getObjectByName('Neck'),head:model.getObjectByName('Head')},bones:{feet:['LeftFoot','RightFoot','LeftLeg','RightLeg','LeftHand','RightHand','Hips','Head'].map(n=>model.getObjectByName(n)).filter(Boolean),hands:['LeftHand','RightHand'].map(n=>model.getObjectByName(n)),hips:model.getObjectByName('Hips'),head:model.getObjectByName('Head')}};
+      root.scale.setScalar(.985+noise(t.number,t.side+7)*.06);this.scene.add(root);return {t,root,straight:['Left','Right'].map(n=>model.getObjectByName(n+'ForeArm').quaternion.clone()),joints:this.moves.bones.map(n=>model.getObjectByName(n)),body0:{},legs:['Left','Right'].map(n=>({up:model.getObjectByName(n+'UpLeg'),low:model.getObjectByName(n+'Leg'),foot:model.getObjectByName(n+'Foot'),toe:model.getObjectByName(n+'ToeBase')})),undo:[],fingers:this.fingers(model),arms:['Left','Right'].map(n=>['Arm','ForeArm','Hand'].map(k=>model.getObjectByName(n+k))),body:{spine:['Spine','Spine1','Spine2'].map(n=>model.getObjectByName(n)).filter(Boolean),neck:model.getObjectByName('Neck'),head:model.getObjectByName('Head')},bones:{feet:['LeftFoot','RightFoot','LeftLeg','RightLeg','LeftHand','RightHand','Hips','Head'].map(n=>model.getObjectByName(n)).filter(Boolean),hands:['LeftHand','RightHand'].map(n=>model.getObjectByName(n)),hips:model.getObjectByName('Hips'),head:model.getObjectByName('Head')}};
     });
     const c=this.boardCanvas.getContext('2d'),A='#'+kits[this.script.attack];c.fillStyle='#0a0f18';c.fillRect(0,0,1024,64);c.font='800 40px "Helvetica Neue",Arial';c.textBaseline='middle';
     c.fillStyle='#e9edf2';c.fillText('TOUCHLINE',40,34);c.fillStyle=A;c.fillRect(330,0,360,64);c.fillStyle=lum(kits[this.script.attack])>.5?'#10151f':'#ffffff';c.fillText('TOUCHLINE',392,34);c.fillStyle='#8fa0b3';c.fillText('TOUCHLINE',740,34);this.boardMap.needsUpdate=true;this.lens.uniforms.tint.value.set(A).convertLinearToSRGB();
@@ -592,10 +605,10 @@ export class MatchFilm{
     for(const s of ['Left','Right']){
       const root=P(s+'Hand'),mid=P(s+'HandMiddle1').sub(root).normalize(),palm=mid.clone().cross(P(s+'HandIndex1').sub(P(s+'HandPinky1'))).normalize();if(palm.x*(s==='Left'?1:-1)>0)palm.negate();
       ['Thumb','Index','Middle','Ring','Pinky'].forEach((f,k)=>{for(let d=1;d<4;d++){
-        const b=model.getObjectByName(`${s}Hand${f}${d}`);if(!b)continue;const tip=b.children[0],along=(tip?tip.getWorldPosition(V3()):P(`${s}Hand${f}${d}`)).sub(tip?P(b.name):P(`${s}Hand${f}${d-1}`)).normalize(),axis=along.clone().cross(palm).normalize(),side=k&&d===1?mid.clone().multiplyScalar(.7).add(along):null;
+        const b=model.getObjectByName(`${s}Hand${f}${d}`);if(!b)continue;const tip=b.children[0],along=(tip?tip.getWorldPosition(V3()):P(`${s}Hand${f}${d}`)).sub(tip?P(b.name):P(`${s}Hand${f}${d-1}`)).normalize(),axis=along.clone().cross(palm).normalize(),side=k&&d===1?mid.clone().multiplyScalar(1.6).add(along):null;
         const inv=b.getWorldQuaternion(new T.Quaternion()).invert(),rest=b.quaternion.clone();
         // Fingers lie next to each other instead of standing apart.
-        const close=new T.Quaternion();if(side){const flat=v=>v.addScaledVector(palm,-v.dot(palm)).normalize();close.setFromUnitVectors(flat(along.clone()).applyQuaternion(inv),flat(side).applyQuaternion(inv))}
+        const close=new T.Quaternion();if(!k&&d===1)close.setFromUnitVectors(along.clone().applyQuaternion(inv),mid.clone().addScaledVector(along,.55).addScaledVector(palm,.28).normalize().applyQuaternion(inv));if(side){const flat=v=>v.addScaledVector(palm,-v.dot(palm)).normalize();close.setFromUnitVectors(flat(along.clone()).applyQuaternion(inv),flat(side).applyQuaternion(inv))}
         out.push({bone:b,rest,close,axis:axis.applyQuaternion(inv),curl:k?[.42,.62,.4][d-1]*(1+.12*(k-2)):[.12,.2,.25][d-1],fist:k?[1.35,1.6,1][d-1]:[.45,.6,.7][d-1]});
       }});
     }
@@ -641,6 +654,17 @@ export class MatchFilm{
       const T1=new T.Quaternion().setFromEuler(new T.Euler(z,0,-x)),back=T1.clone().invert(),H=p.bones.hips;H.position.applyQuaternion(T1);H.quaternion.premultiply(T1);
       for(const l of p.legs){const w=H.quaternion.clone().multiply(l.up.quaternion).multiply(l.low.quaternion);l.foot.quaternion.premultiply(w.clone().invert().multiply(back).multiply(w))}
       const n=p.bones.head,w=H.quaternion.clone();for(const b of p.body.spine)w.multiply(b.quaternion);w.multiply(p.body.neck.quaternion);n.quaternion.premultiply(w.clone().invert().multiply(still.identity().slerp(back,.6)).multiply(w));
+    }
+    // Arms are what he keeps his balance with: out to the sides when he turns or brakes, the outer one further, and a
+    // little away from the body with the ball at his feet. They come out at the shoulder and open at the elbow.
+    if(p.t!==S.keeper&&p.act<.01){
+      const [bend,stop]=[2,3].map(c=>lerp(p.t.tilt[i][c],p.t.tilt[i+1][c],u-i)),ball=p.t.taps.reduce((m,v)=>Math.max(m,1-step(.5,1.1,Math.abs(v.at-time))),0),w=1-p.t.strikes.reduce((m,v)=>Math.max(m,1-step(.55,.9,Math.abs(v.at-time))),0);
+      p.arms.forEach(([up,low],k)=>{
+        const side=k?-1:1,out=(Math.abs(bend)*.42+Math.max(0,-bend*side)*.3+stop*.3+ball*.2+noise(p.t.number,17)*.07)*w*(p.t.track[Math.min(i,p.t.track.length-1)].act?0:1);if(out<.01)return;
+        // About the line he faces, as seen from the hips; the elbow opens by half as much.
+        const back=still.identity();for(let b=up.parent;b&&b!==p.root;b=b.parent)back.premultiply(b.quaternion);const axis=V3(0,0,side).applyQuaternion(back.invert());up.quaternion.premultiply(spin.setFromAxisAngle(axis,out));
+        low.quaternion.slerp(p.straight[k],Math.min(.45,out*.6));
+      });
     }
     p.root.position.set(q.x,0,q.z);p.root.rotation.set(0,q.heading,0,'YXZ');p.now=[q,p.act];
     // Hands are loose when he runs, clenched when he celebrates, spread for keepers and open arms.
@@ -690,7 +714,7 @@ export class MatchFilm{
   reach(l,goal,pole,toe,angle){
     const spin=(bone,q)=>{const w=bone.parent.getWorldQuaternion(new T.Quaternion());bone.quaternion.premultiply(w.clone().invert().multiply(q).multiply(w));bone.updateMatrixWorld(true)};
     const aim=(bone,tip,to)=>spin(bone,new T.Quaternion().setFromUnitVectors(tip.getWorldPosition(V3()).sub(bone.getWorldPosition(V3())).normalize(),to));
-    const a=l.up.getWorldPosition(V3()),b=l.low.getWorldPosition(V3()),c=l.foot.getWorldPosition(V3()),A=a.distanceTo(b),B=b.distanceTo(c),line=goal.clone().sub(a),R=clamp(line.length(),Math.abs(A-B)+.02,(A+B)*.995);line.normalize();
+    const a=l.up.getWorldPosition(V3()),b=l.low.getWorldPosition(V3()),c=l.foot.getWorldPosition(V3()),A=a.distanceTo(b),B=b.distanceTo(c),line=goal.clone().sub(a),R=clamp(line.length(),Math.abs(A-B)+.02,(A+B)*.999);line.normalize();
     const x=(A*A+R*R-B*B)/(2*R),y=Math.sqrt(Math.max(0,A*A-x*x)),side=pole.clone().addScaledVector(line,-pole.dot(line)).normalize(),knee=a.clone().addScaledVector(line,x).addScaledVector(side,y),end=a.clone().addScaledVector(line,R);
     const facing=l.foot.getWorldQuaternion(new T.Quaternion());aim(l.up,l.low,knee.clone().sub(a).normalize());aim(l.low,l.foot,end.clone().sub(l.low.getWorldPosition(V3())).normalize());
     // A hand goes with its forearm; the wrist is never left behind.
@@ -704,7 +728,7 @@ export class MatchFilm{
   // captured step is off by is made up in the air, between one print and the next.
   tread(p){
     const S=this.script,L=this.moves,D=1/40,n=Math.ceil((S.arrive+4.7-S.begin)/D),k=p.root.scale.x,M=this.sole,track=p.t.track;p.steps={D,n,legs:[],drop:new Float32Array(n+1)};
-    const own=p.t.deeds.filter(d=>d.ground).map(d=>[S.begin+d.at*.05-.02,S.begin+d.at*.05+d.ground]),rec=[[],[]],K=S.save,limb=p.legs.map(l=>l.low.position.length()+l.foot.position.length());
+    const own=p.t.deeds.filter(d=>d.ground).map(d=>[S.begin+d.at*.05-.02,S.begin+d.at*.05+d.ground]),rec=[[],[]],lift=new Float32Array(n+1).fill(9),K=S.save,limb=p.legs.map(l=>l.low.position.length()+l.foot.position.length());
     for(let j=0;j<=n;j++){
       const time=S.begin+j*D;this.pose(p,time);const u=clamp(Math.floor((time-S.begin)/.05),0,track.length-1),q=track[u],f=Math.floor(L.within(q.frame,q)),down=own.some(([a,z])=>time>a&&time<z),s=(time-K.start)*K.rate,diving=p.t===S.keeper&&!K.wide&&s>0&&p.act>.02;
       p.legs.forEach((l,i)=>{
@@ -745,8 +769,10 @@ export class MatchFilm{
       // How free the foot is to go to a ball: not at all while it stands.
       const free=new Float32Array(n+1).fill(1);for(const v of prints)for(let j=Math.max(0,v.a-4);j<=Math.min(n,v.b+4);j++)free[j]=Math.min(free[j],j<v.a?(v.a-j)/4:j>v.b?(j-v.b)/4:0);(p.steps.free??=[]).push(free);
       // Where a print is out of a straight leg's reach the hips come down to it.
-      const most=limb[i]*k*.992;for(const v of prints)for(let j=v.a;j<=v.b;j++){const r=R[j],x=r.N.x+off[j*4]-r.hip.x,y=r.hip.y-r.N.y-off[j*4+1],z=r.N.z+off[j*4+2]-r.hip.z,h=x*x+z*z;if(h+y*y>most*most)p.steps.drop[j]=Math.max(p.steps.drop[j],clamp(y-Math.sqrt(Math.max(0,most*most-h)),0,.13))}
+      // Where it is nearer than the leg was long, he stands as tall as he was captured: no knee bends for a height.
+      const most=limb[i]*k*.9985;for(const v of prints)for(let j=v.a;j<=v.b;j++){const r=R[j],x=r.N.x+off[j*4]-r.hip.x,y=r.hip.y-r.N.y-off[j*4+1],z=r.N.z+off[j*4+2]-r.hip.z,h=x*x+z*z,own=r.N.distanceTo(r.hip);lift[j]=Math.min(lift[j],clamp(Math.sqrt(Math.max(0,Math.min(own,most)**2-h))-y,-.02,.05));if(h+y*y>most*most)p.steps.drop[j]=Math.max(p.steps.drop[j],clamp(y-Math.sqrt(Math.max(0,most*most-h)),0,.13))}
     });
+    p.steps.drop.forEach((v,j)=>{if(v<=0&&lift[j]<9)p.steps.drop[j]=-Math.max(0,lift[j])});
     const d=p.steps.drop,wide=d.map((_,j)=>Math.max(...d.subarray(Math.max(0,j-2),j+3)));p.steps.drop=wide.map((_,j)=>{let v=0,sum=0;for(let c=-5;c<=5;c++){const w=Math.exp(-c*c/8);v+=wide[clamp(j+c,0,n)]*w;sum+=w}return v/sum});
   }
   // The legs as worked out: hips, ankles and the bend of the toes.

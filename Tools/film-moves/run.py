@@ -1,7 +1,7 @@
-"""Running, from a jog to a sprint, as strides that repeat.
+"""Walking and running, from a stroll to a sprint, as strides that repeat.
 
 The movement is captured (a man running freely). How far thighs, shins, trunk and arms go at each speed was
-measured on 88 runs in broadcast pictures (SoccerNet game state recordings; no picture is kept here): footage.json holds those angles, in degrees, over twelve parts
+measured on 88 runs and 53 walks and slow jogs in broadcast pictures (SoccerNet game state recordings; no picture is kept here): footage.json holds those angles, in degrees, over twelve parts
 of a stride that starts where the left thigh is furthest ahead of the right one. `aim` is what the figures are
 given so that, filmed from the stand and measured the same way, they show those angles.
 """
@@ -25,7 +25,7 @@ class Runs:
         for a in clips:
             P,Q=self.fk(a);t=np.arange(len(a))/30;v=np.stack([self.g(P['Hips'][:,i],.2) for i in(0,2)],1);d=v[-1]-v[0];h=np.arctan2(d[0],d[1]);fw=np.array([np.sin(h),0,np.cos(h)])
             thigh=lambda s:np.arctan2(((P[s+'Leg']-P[s+'UpLeg'])*fw).sum(1),-(P[s+'Leg']-P[s+'UpLeg'])[:,1]);w=thigh('Left')-thigh('Right')
-            fit=lambda f:np.linalg.lstsq(waves(2*np.pi*f*t,1),w,rcond=None);f=min(np.linspace(.9,2.2,131),key=lambda f:fit(f)[1][0]);c=fit(f)[0];ph=2*np.pi*f*t-np.arctan2(c[2],c[1])
+            fit=lambda f:np.linalg.lstsq(waves(2*np.pi*f*t,1),w,rcond=None);f=min(np.linspace(.6,2.2,161),key=lambda f:fit(f)[1][0]);c=fit(f)[0];ph=2*np.pi*f*t-np.arctan2(c[2],c[1])
             q=a[:,3:].reshape(len(a),-1,4).copy();q[:,0]=self.qm(np.broadcast_to([0,np.sin(-h/2),0,np.cos(h/2)],q[:,0].shape),q[:,0]);side=(P['Hips'][:,0]-v[:,0])*np.cos(h)-(P['Hips'][:,2]-v[:,1])*np.sin(h)
             got+=[(ph,q,side),(ph+np.pi,q[:,swap]*np.array([1,-1,-1,1]),-side)]
         out=np.zeros((N,len(B),4));sway=np.zeros(N);ref=got[0][1][0]
@@ -35,9 +35,10 @@ class Runs:
                 w=np.exp(-(((ph-x+np.pi)%(2*np.pi)-np.pi)/.16)**2/2);out[i]+=(q*np.where((q*ref).sum(-1,keepdims=True)<0,-1,1)*w[:,None,None]).sum(0);sway[i]+=(s*w).sum();W+=w.sum()
             out[i]/=np.linalg.norm(out[i],axis=1,keepdims=True);sway[i]/=W
         return out,round_(sway-sway.mean(),2)
-    def at(self,v,stride,keep=0.):
-        """The stride at v m/s. `keep`: how much of the runner's own way of moving arms and legs stays."""
-        fk,qm,inv,B,F=self.fk,self.qm,self.inv,self.B,self.F;q,sway=stride;T={k:smooth([np.interp(v,F['speed'],[c[i] for c in F['aim'][k]]) for i in range(12)],h) for k,h in dict(th=3,kn=4,ua=2,el=2,lean=0).items()}
+    def at(self,v,stride,keep=0.,walk=False):
+        """The stride at v m/s. `keep`: how much of the man's own way of moving arms and legs stays. Walking, one foot is always down."""
+        fk,qm,inv,B,F=self.fk,self.qm,self.inv,self.B,self.F['walk'] if walk else self.F;small=min(1,v/F['speed'][0])**.5;q,sway=stride;T={k:smooth([np.interp(v,F['speed'],[c[i] for c in F['aim'][k]]) for i in range(12)],h) for k,h in dict(th=3,kn=4,ua=2,el=2,lean=0).items()}
+        for k in('th','kn','ua') if walk else ():T[k]=T[k].mean()+(T[k]-T[k].mean())*small
         a=np.concatenate([np.zeros((N,3)),q.reshape(N,-1)],1);a[:,:3]=self.rest[0,:3];_,Q9=fk(a);col=lambda b:slice(3+4*B.index(b),7+4*B.index(b))
         def put(bone,w,P=None):
             # Turns a bone, as seen from outside, by w.
@@ -49,24 +50,24 @@ class Runs:
         put('Hips',about(X_,more*.6));put('Spine1',about(X_,more*.4));
         # Shoulders turn against the hips, further than a man running indoors lets them (measured as well); the head stays level.
         Y=np.array([0,1.,0]);yaw=lambda b:(lambda f:np.degrees(np.arctan2(f[:,0],f[:,2])))(self.qr(qm(fk(a)[1][b],inv(np.broadcast_to(self.Q0[b][0],(N,4)))),[0,0,1.]))
-        wave=np.cos(X-F['twist']['late']);hips,chest=(np.interp(v,F['speed'],F['twist'][k]) for k in('hips','chest'))
-        put('Hips',about(Y,-hips*wave-yaw('Hips')))
-        for b,part in(('Spine',.35),('Spine1',.55),('Spine2',1.)):put(b,about(Y,(chest*wave-yaw('Spine2'))*part))
-        z=np.radians(F['nod'])/2;level=qm(np.array([np.sin(z),0,0,np.cos(z)]),self.Q0['Head'][0]);h=fk(a)[1]['Head'];h=h*np.where(h@level<0,-1,1)[:,None]*.25+level*.75;a[:,col('Head')]=qm(inv(fk(a)[1]['Neck']),h/np.linalg.norm(h,axis=1)[:,None])
+        G=self.F;wave=np.cos(X-G['twist']['late']);hips,chest=(np.interp(v,G['speed'],G['twist'][k]) for k in('hips','chest'))
+        if not walk:put('Hips',about(Y,-hips*wave-yaw('Hips')))
+        for b,part in(('Spine',.35),('Spine1',.55),('Spine2',1.)) if not walk else ():put(b,about(Y,(chest*wave-yaw('Spine2'))*part))
+        z=np.radians(G['nod']-6*walk)/2;level=qm(np.array([np.sin(z),0,0,np.cos(z)]),self.Q0['Head'][0]);h=fk(a)[1]['Head'];h=h*np.where(h@level<0,-1,1)[:,None]*.25+level*.75;a[:,col('Head')]=qm(inv(fk(a)[1]['Neck']),h/np.linalg.norm(h,axis=1)[:,None])
         for s,o in(('Left',0),('Right',N//2)):
             r=lambda k:np.roll(T[k],o)
             for bone,kid,want in((s+'UpLeg',s+'Leg',r('th')),(s+'Leg',s+'Foot',r('th')-r('kn')),(s+'Arm',s+'ForeArm',r('ua'))):put(bone,about(X_,-(want-now(bone,kid))*(1-keep)))
             # The elbow opens and shuts about its own hinge.
             P,_=fk(a);u=P[s+'ForeArm']-P[s+'Arm'];f=P[s+'Hand']-P[s+'ForeArm'];ax=np.cross(u,f);sn=np.linalg.norm(ax,axis=1);put(s+'ForeArm',about(ax/sn[:,None],(r('el')-np.degrees(np.arctan2(sn,(u*f).sum(1))))*(1-keep)))
         # When each foot carries him: from where it goes back over the grass as fast as he comes on.
-        rate=np.interp(v,F['speed'],F['rate']);hold=np.interp(v,[2.5,3.5,5,7.5,9],[.25,.205,.16,.115,.1]);m=int(round(hold*rate*N));P,Q=fk(a);z=P['LeftFoot'][:,2]-P['Hips'][:,2];y=P['LeftFoot'][:,1]
+        rate=np.interp(v,F['speed'],F['rate'])*small;hold=.62/rate if walk else np.interp(v,[2.5,3.5,5,7.5,9],[.25,.205,.16,.115,.1]);m=int(round(hold*rate*N));P,Q=fk(a);z=P['LeftFoot'][:,2]-P['Hips'][:,2];y=P['LeftFoot'][:,1]
         go=lambda j:(j+np.arange(m+1))%N;a0=min(range(N),key=lambda j:np.abs(z[go(j)]-z[go(j)].mean()+v*hold*(np.arange(m+1)/m-.5)).mean()+max(0,y[go(j)].mean()-y.min()-.06));on=np.zeros((N,2),bool);on[go(a0),0]=True;on[(go(a0)+N//2)%N,1]=True
         for i,s in enumerate(('Left','Right')):
             # On the grass the foot lies as it was captured; in the air it goes with the shin.
             w=np.clip(round_(on[:,i]*1.,2.2)*1.3,0,1)*.75+.25;A,B_=Q9[s+'Foot'],Q[s+'Foot'];A=A*np.where((A*B_).sum(1)<0,-1,1)[:,None];f=A*w[:,None]+B_*(1-w)[:,None];f/=np.linalg.norm(f,axis=1)[:,None];a[:,col(s+'Foot')]=qm(inv(fk(a)[1][s+'Leg']),f)
         # Height: carried by the foot that stands, thrown in between.
         P,Q=fk(a);low=np.stack([np.minimum((P[s+'Foot']+self.qr(qm(Q[s+'Foot'],inv(np.broadcast_to(self.Q0[s+'Foot'][0],(N,4)))),[0,-.115,-.05]))[:,1],P[s+'ToeBase'][:,1]-.02) for s in('Left','Right')],1);h=np.full(N,np.nan)
-        for i in(0,1):h[on[:,i]]=-low[on[:,i],i]
+        for i in(0,1):h[on[:,i]]=np.fmax(h[on[:,i]],-low[on[:,i],i])
         i0=int(np.argmax(on[:,0]&~np.roll(on[:,0],1)));k=0
         while k<N:
             j=(i0+k)%N
