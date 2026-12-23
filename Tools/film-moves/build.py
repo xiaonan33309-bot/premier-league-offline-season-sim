@@ -204,7 +204,7 @@ def knees(joy=None):
     n=len(a)-2;a=np.concatenate([a[:n],warp(a,n-1-9*(1-np.cos(np.arange(1,111)/55*np.pi*2)))])
     # Then head, chest and arms go on as those of a man who has just won, filmed from the waist up.
     if joy:
-        up=[b for b in B if b not in('Hips','Spine') and 'Leg' not in b and 'Foot' not in b];o=C[joy];m=int(2.0*30);w=11
+        up=[b for b in B if b not in('Hips','Spine') and 'Leg' not in b and 'Foot' not in b];o=C[joy];h=len(o)-2;o=np.concatenate([o[:h],warp(o,h-1-12*(1-np.cos(np.arange(1,91)/45*np.pi)))]);m=int(2.0*30);w=11
         for i in range(m,len(a)):
             k=min(1,(i-m)/w);k=k*k*(3-2*k);j=min(len(o)-1,i-m);r=mix(a[i],o[j],k)
             for b in up:c=3+4*B.index(b);a[i,c:c+4]=r[c:c+4]
@@ -318,6 +318,8 @@ if __name__=='__main__':
     # Not used: basketball (102), where the arms are busy with a ball, runs with arms that hardly swing,
     # and subject 104, whose feet were lost in every step.
     loco='16_08 16_55 16_11 16_13 16_17 16_19 16_15 16_33 35_17 35_19 127_03 127_06 127_09 127_11 127_13 127_14 127_15 127_16 127_18 127_20 128_02 128_03 128_05 128_06 141_01 141_20 141_31 141_32 143_01 143_02 143_04 143_39 139_02 139_12 38_03 Rushed_FR Rushed_BR Rushed_SR WideLegs_SR Crouched_SR OnToesCrouched_FR OnToesCrouched_BR OnToesCrouched_SR OnToesCrouched_ID Neutral_SR Neutral_FW Neutral_FR Neutral_BR Neutral_SW Neutral_TR1 38_04 40_02 41_02 09_12'.split()
+    # Closing a man down and holding him off, from matches on video.
+    loco+=['press','shield']
     # Standing and waiting: a man who stays where he is plays one of these through.
     idle=['Neutral_ID','WideLegs_ID','77_02','113_21']
     act=['10_01','10_02','10_03','10_05','10_06','11_01','block','16_03','13_39','140_01','140_02','dive high','dive low','dive star','dive high 2','dive low 2','slide','128_11','127_23','124_06','127_21','18_05','19_05']

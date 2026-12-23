@@ -391,7 +391,7 @@ class Script{
     // Off at a sprint, then he pulls up and lets it out: a captured cheer from head to foot, fists and a roar, arms thrown
     // open, or a leap. Nothing is put on top of it: arms, trunk and legs belong together.
     if(goal){
-      const name=this.lib.moves['knees 2']&&noise(this.release,this.shooter.number+9)<.5?'knees 2':'knees',skip=0,open=1,[f,length]=this.lib.moves[name],at=Math.round((this.arrive+((this.down=name.startsWith('knees'))?1.7:2.2)-from)/D);
+      const name=this.lib.moves['knees 2']&&noise(this.release,this.shooter.number+9)<.35?'knees 2':'knees',skip=0,open=1,[f,length]=this.lib.moves[name],at=Math.round((this.arrive+((this.down=name.startsWith('knees'))?1.7:2.2)-from)/D);
       this.shooter.joy=[name,open];this.shooter.deeds.push({at,end:Math.min(n+1,at+Math.floor((length/this.lib.fps-skip)/D)),frame:f+skip*this.lib.fps,rate:1,mirror:noise(this.release,this.shooter.number+3)<.5,...(this.down?{ground:9}:{})});
     }
     for(let i=0;i<=n;i++){
@@ -1271,7 +1271,7 @@ m.material.onBeforeCompile=c=>{c.uniforms.up=this.roar;c.uniforms.clock=this.flu
     }
     p.root.position.set(q.x,-.012,q.z);p.root.rotation.set(0,q.heading,0,'YXZ');p.now=[q,p.act];
     // Hands are loose when he runs, clenched when he celebrates, spread for keepers and open arms.
-    const after=time-S.arrive;this.grip(p,Math.round(20*(p.t===S.keeper?-.8*step(S.release-1.2,S.release-.6,time)*(1-step(1.2,1.8,after)):p.t.joy?(p.t.joy[1]?-.4:.95)*step(1.9,2.4,after):p.t.strikes.some(v=>Math.abs(v.at-time)<.35)?.15:.1))/20);
+    const after=time-S.arrive;this.grip(p,Math.round(20*(p.t===S.keeper?-.8*step(S.release-1.2,S.release-.6,time)*(1-step(1.2,1.8,after)):p.t.joy?lerp(p.t.joy[1]?-.4:.95,.95,step(3.5,3.9,after))*step(1.9,2.4,after):p.t.strikes.some(v=>Math.abs(v.at-time)<.35)?.15:.1))/20);
   }
   // Chest and eyes follow the ball; the keeper's gloves go to it.
   // When he looks around: twice before every ball that comes to him, and every second while he carries it.

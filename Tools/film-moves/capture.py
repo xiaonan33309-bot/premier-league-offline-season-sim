@@ -6,7 +6,9 @@ MODELS: sam3d_backbone.onnx, sam3d_decoder.onnx and mhr_body.onnx from https://h
 (Meta's SAM 3D Body, SAM License). FROM and TO in seconds, the box around him in pixels at FROM. About seven seconds a frame on
 four cores. BODY.jpg shows the joints found on top of the pictures, to look at; neither it nor the video belongs in the repository.
 Used for the app: Pexels videos 6084024 (2.5 to 6.6 s, a save), 6077713 (1.4 to 4.9, another), 6077710 (8.5 to 10.2, stance and
-split) and 9502513 (0 to 3.3, a roar on both knees)."""
+split), 9502513 (0 to 3.3, a roar on both knees), 6084022 (1.3 to 4.9, a leap after a high ball), 8533445 (1.9 to 3.6, a run) and
+10042936 (1.25 to 3.6, a sprint, arms only), 7005830 (5.75 to 7.9 and 3.3 to 4.9, clenched fists), 15449387 (1.5 to 3.1, a long
+kick in a match), 15448993 (.9 to 2.6, a man closing down) and 19004835 (1.5 to 3.3, two men shoulder to shoulder)."""
 import sys,cv2,numpy as np,onnx,onnxruntime as ort
 from onnx import numpy_helper
 def decoder(path):
