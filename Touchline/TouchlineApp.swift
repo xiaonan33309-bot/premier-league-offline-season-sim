@@ -1371,8 +1371,8 @@ struct LineupView:View{
             .sorted{($0.number ?? 100,$0.id)<($1.number ?? 100,$1.id)}
     }
     private func initialManualBench()->[String]{
-        var numbers=Set<Int>()
-        return Array(reserves.filter{p in p.number.map{numbers.insert($0).inserted} ?? false}.prefix(15).map(\.id))
+        let ids=Set(reserves.map(\.id))
+        return l.automaticBench(people,starters:draft.ids).filter{ids.contains($0)}
     }
     func save(){
         if let bench=draft.bench {
@@ -1381,7 +1381,7 @@ struct LineupView:View{
             draft.bench=Array(bench.filter{id in
                 guard let number=available[id] else{return false}
                 return numbers.insert(number).inserted
-            }.prefix(15))
+            }.prefix(LeagueStore.benchSize))
         }
         l.saveDraft(club.id,draft)
     }
@@ -1754,12 +1754,12 @@ struct LineupView:View{
             Section{
                 Toggle(l.tr("自动选择替补","Automatic bench","控えを自動選択"),isOn:Binding(get:{draft.bench==nil},set:{on in draft.bench=on ? nil:initialManualBench();save()}))
                 if let ids=draft.bench{
-                    Text("\(ids.count) / 15").font(.caption.monospacedDigit())
+                    Text("\(ids.count) / \(LeagueStore.benchSize)").font(.caption.monospacedDigit())
                     let usedNumbers=Set(reserves.filter{ids.contains($0.id)}.compactMap(\.number))
                     ForEach(reserves){p in
                         Button{draft.bench=ids.contains(p.id) ? ids.filter{$0 != p.id}:ids+[p.id];save()}label:{
                             HStack{benchLabel(p);Spacer();Image(systemName:ids.contains(p.id) ? "checkmark.circle.fill":"circle")}
-                        }.disabled(!ids.contains(p.id) && (ids.count>=15 || p.number.map{usedNumbers.contains($0)}==true))
+                        }.disabled(!ids.contains(p.id) && (ids.count>=LeagueStore.benchSize || p.number.map{usedNumbers.contains($0)}==true))
                     }
                 }else{
                     DisclosureGroup(l.tr("替补候选","Bench candidates","控え候補")){
@@ -1769,7 +1769,7 @@ struct LineupView:View{
             }header:{
                 Text(l.tr("替补席","Substitutes","ベンチ"))
             }footer:{
-                Text(l.tr("自动模式由系统选出替补；关闭后可以自己勾选，最多 15 人。","Automatic lets the app pick the bench. Turn it off to choose up to 15 yourself.","自動ではアプリが控えを選びます。オフにすると最大15人を自分で選べます。"))
+                Text(l.tr("自动模式由系统选出替补；关闭后可以自己勾选，最多 9 人。","Automatic lets the app pick the bench. Turn it off to choose up to 9 yourself.","自動ではアプリが控えを選びます。オフにすると最大9人を自分で選べます。"))
             }
     }
 }

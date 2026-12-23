@@ -169,6 +169,10 @@ test('a frozen v2 match changes formation at 15 minutes and finishes with the or
       Object.assign(player,{en:old.en,zh:old.zh,ja:old.ja});
       delete player.stats.offsides;
     }
+    // Matches saved before the Premier League bench of nine kept up to 15 substitutes, keepers first.
+    const all=Object.values(team.squad),numbers=new Set(team.ids.map(id=>team.squad[id].number));
+    team.bench=all.filter(p=>!team.ids.includes(p.id)&&p.number).sort((a,b)=>Number(b.role==='GK')-Number(a.role==='GK')||b.skill.rating-a.skill.rating)
+      .filter(p=>!numbers.has(p.number)&&numbers.add(p.number)).slice(0,15).map(p=>p.id);
   }
   Engine.advance(s,s.start+900);Engine.tactics(s,0,'shape','3-5-2');Engine.advance(s,s.start+8200);
   assert.equal(s.phase,'final');

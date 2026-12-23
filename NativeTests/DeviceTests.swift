@@ -54,7 +54,7 @@ final class DeviceTests:XCTestCase {
             case .relegation?: return "R"
             case nil: return "-"
             }
-        }.joined(), "CCCCEK-----------RRR")
+        }.joined(), "CCCCEEK----------RRR")
     }
 
     func testFixtureListGroupsAMatchdayByLocalDayAndKickoff() throws {

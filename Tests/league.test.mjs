@@ -234,6 +234,29 @@ test('real and simulated tables use only their own completed records',()=>{
  const row=real.find(r=>r.club===f.home);assert.deepEqual([row.gp,row.w,row.gf,row.ga,row.gd,row.pts],[1,1,2,0,2,3]);
  assert.ok(sim.every(r=>r.gp===0&&r.pts===0));
 });
+test('level clubs are split as in the Premier League: goal difference, goals, then head-to-head once the season is over',()=>{
+ const clubs=['A','B','C'].map(id=>({id}));let n=0;
+ const m=(home,away,x,y)=>({id:'x'+n++,home,away,status:'final',score:[x,y],kickoff:n});
+ const order=rows=>Engine.table(clubs,rows).map(r=>r.club).join('');
+ // B beat A twice, yet A's better goal difference puts it first.
+ assert.equal(order([m('A','B',0,1),m('B','A',1,0),m('A','C',5,0),m('C','A',0,5),m('B','C',0,1),m('C','B',1,0)]),'ABC');
+ // A and B finish level on points, difference and goals: B took four points from their meetings.
+ const level=[m('A','B',0,1),m('B','A',0,0),m('A','C',3,0),m('C','A',0,1),m('B','C',3,0),m('C','B',1,0)];
+ const table=Engine.table(clubs,level);
+ assert.deepEqual(table.slice(0,2).map(r=>[r.club,r.pts,r.gd,r.gf]),[['B',7,3,4],['A',7,3,4]]);
+ // While the season is running, clubs level on all three are not split by their meetings.
+ assert.equal(order([m('A','C',1,0),m('B','C',1,0)]),'ABC');
+});
+test('the automatic bench names nine: one goalkeeper and cover for every line, and an older bench keeps nine',()=>{
+ const input=game(),s=Engine.make(input);
+ for(const t of s.teams){const roles=t.bench.map(id=>t.squad[id].role),count=r=>roles.filter(x=>x===r).length;
+  assert.equal(t.bench.length,9);assert.equal(count('GK'),1);assert.ok(['DF','MF','FW'].every(r=>count(r)>=2),roles.join());}
+ const xi=s.teams[0].ids,used=new Set(xi.map(id=>input.players[0].find(p=>p.id===id).number));
+ assert.deepEqual(Engine.bench(input.players[0],xi),s.teams[0].bench);
+ const many=input.players[0].filter(p=>p.number&&!xi.includes(p.id)&&!used.has(p.number)&&used.add(p.number)).slice(0,12).map(p=>p.id);
+ input.drafts=[{shape:'4-3-3',ids:xi,bench:many},{}];
+ assert.deepEqual(Engine.make(input).teams[0].bench,many.slice(0,9));
+});
 test('embedded bridge uses neither Node nor a browser',()=>{
  const ctx=vm.createContext({});for(const js of ['js-shim','roster-reader','feeds','engine','device'])vm.runInContext(fs.readFileSync(new URL('../Touchline/Resources/'+js+'.js',import.meta.url),'utf8'),ctx);
  assert.equal(ctx.callJSON('Device','eligible',JSON.stringify([f,99500,false])),'"open"');

@@ -220,12 +220,15 @@ function publicLeaders(stat,clubs,players,document){
   const at=heading.exec(stats);
   if(!through||!at)throw Error('source');
   const table=stats.slice(at.index+at[0].length).split(/^\|\}/m)[0];
-  let count=0,ties=0;
+  // Neighbouring players may share one cell for an equal count or for the same club.
+  let count=0,ties=0,team='',teamRows=0;
   for(const row of table.split(/^\|-.*$/m).slice(1)){
     const cells=tableCells(row),index=cells.findIndex(c=>/\[\[/.test(c.value));
     if(index===-1)continue;
-    const player=/\[\[([^\]]+)\]\]/.exec(cells[index].value),team=plainName(cells[index+1]?.value||'');
-    const value=cells[index+2];
+    const player=/\[\[([^\]]+)\]\]/.exec(cells[index].value),shared=teamRows>0;
+    if(!shared){team=plainName(cells[index+1]?.value||'');teamRows=cells[index+1]?.rowspan||1}
+    teamRows--;
+    const value=cells[index+(shared?1:2)];
     if(value){
       if(ties>0||!/^\d+$/.test(value.value))throw Error('source');
       count=+value.value;ties=value.rowspan;
@@ -233,7 +236,7 @@ function publicLeaders(stat,clubs,players,document){
     if(!player||!team||ties--<1)throw Error('source');
     add(player[1].split('|').at(-1).replace(/\s*\([^)]*\)$/,'').trim(),team,count);
   }
-  if(ties!==0)throw Error('source');
+  if(ties!==0||teamRows!==0)throw Error('source');
   if(!validMatchDate(through)||!rows.length)throw Error('source');
   return {through,revision:revision.revid,rows};
 }
@@ -567,7 +570,7 @@ function selection(raw,teamID,players){
     .map(r=>players.find(p=>p.providerID===r.player_id)?.id);
   const ids=Engine.lineup(players,shape,announced.length===11?announced:null);
   const substitutes=(raw.lineups||[]).filter(r=>r.team_id===teamID&&r.type_id===12).map(r=>players.find(p=>p.providerID===r.player_id)).filter(p=>p&&p.number&&!ids.includes(p.id)&&!['out','suspended'].includes(p.availability));
-  return {shape,ids,bench:substitutes.length?Array.from(new Map(substitutes.map(p=>[p.number,p.id])).values()).slice(0,15):null};
+  return {shape,ids,bench:substitutes.length?Array.from(new Map(substitutes.map(p=>[p.number,p.id])).values()).slice(0,9):null};
 }
 function officialTable(clubs,rows){
   return rows.map(r=>{

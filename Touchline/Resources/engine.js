@@ -346,10 +346,16 @@ function fitnessProfile(p,kickoff,observedAt=kickoff,date=dateInLeague(kickoff))
     estimatedReadiness:known?Math.round(100*(1-startLoad)):null,startLoad};
 }
 // Consequences that carry from one fixture to the next in the simulated season.
-// Suspensions follow the Serie A disciplinary code: one match for a dismissal, and one
-// match at the 5th, 10th, 14th, 17th and every yellow card from the 19th. Cautions in a
-// match that ended in a dismissal do not count towards the total.
-const yellowBan=n=>n===5||n===10||n===14||n===17||n>=19;
+// Suspensions follow the FA's rules for the Premier League (Essential Information for Players
+// 2026/27). Cautions: 5 by the club's 19th league match bring one match, 10 by its 32nd two
+// and 15 by the last day three (20 go to a commission, so nothing is automatic). Dismissals:
+// one match for two cautions, which then do not count towards the total, and three for a
+// straight red (violent conduct, serious foul play), whose earlier caution does count; each
+// earlier dismissal of the season adds one more match. The sources do not say when a straight
+// red was for denying a goal (one match) or was overturned: a player who then appears in a
+// real match is free again.
+const yellowBan=(n,match)=>n===5&&match<=19?1:n===10&&match<=32?2:n===15?3:0;
+const redBan=(second,earlier)=>(second?1:3)+earlier;
 // Lay-off after an injury that forced a player off: the severity mix of time-loss
 // injuries in the UEFA Elite Club Injury Study (2018/19, all teams): 19% 1-3 days,
 // 23% 4-7, 42% 8-28, 16% over 28 (29-143 days, so the mean is about 23 days, the
@@ -374,7 +380,8 @@ function layoffDays(fixture,id,kind){
   return 0;
 }
 // input: {club, fixture (id being prepared), fixtures:[{id,home,away,kickoff,status}],
-//   simulated:{fixtureID:[report rows]}, bookings:{fixtureID:{events:[{club,playerID,type}]}}}
+//   simulated:{fixtureID:[report rows]}, bookings:{fixtureID:{events:[{club,playerID,type}]}},
+//   appeared:{fixtureID:[ids of players known to have played]} (optional)}
 // Simulated fixtures use their own report; other finished fixtures use the real
 // bookings where they are published. Returns absences and simulated minutes per player.
 function seasonConsequences(input){
@@ -387,13 +394,16 @@ function seasonConsequences(input){
   if(!target)return out;
   const squad=Array.isArray(input.squad)?input.squad.filter(id=>typeof id==='string'):[];
   const earlier=all.filter(f=>f.id!==fixture&&f.at<target.at).sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id));
-  const yellows=new Map(),bans=new Map(),entry=id=>out[id]??=( {});
+  const yellows=new Map(),dismissals=new Map(),bans=new Map(),entry=id=>out[id]??=( {});
+  let match=0;
   for(const f of earlier){
     const rows=input.simulated?.[f.id];
     // A ban is served by every later league fixture of the club that is played, in the
     // simulation or for real; a postponed fixture serves nothing.
     if(!Array.isArray(rows)&&f.status==='postponed')continue;
-    for(const [id,left] of bans){if(left>0)bans.set(id,left-1)}
+    match++;
+    const played=new Set(!Array.isArray(rows)&&f.status==='final'&&Array.isArray(input.appeared?.[f.id])?input.appeared[f.id]:[]);
+    for(const [id,left] of bans){if(left>0)bans.set(id,played.has(id)?0:left-1)}
     const cards=[];
     if(Array.isArray(rows)){
       // Squad members left out of the matchday squad rested too.
@@ -402,7 +412,7 @@ function seasonConsequences(input){
       for(const r of rows){
         if(r?.club!==club||typeof r.id!=='string')continue;
         const red=r.stats?.red||0,yellow=r.stats?.yellow||0;
-        cards.push({id:r.id,yellow:red?0:yellow,red});
+        cards.push({id:r.id,yellow:red&&yellow>1?0:yellow,red,second:yellow>1});
         // Every player in the report (starters, substitutes used or not) replaces that
         // fixture's real minutes: an unused substitute rested in the simulated season.
         const minutes=r.appeared?Math.max(0,Math.min(150,Number(r.stats?.minutes)||0)):0;
@@ -421,14 +431,15 @@ function seasonConsequences(input){
       for(const e of same?report?.events||[]:[]){
         if(e?.club!==club||typeof e.playerID!=='string')continue;
         const c=byPlayer.get(e.playerID)||{id:e.playerID,yellow:0,red:0};
-        if(e.type==='yellow')c.yellow++;else if(e.type==='red'||e.type==='secondYellow')c.red=1;
+        if(e.type==='yellow')c.yellow++;else if(e.type==='red')c.red=1;else if(e.type==='secondYellow'){c.red=1;c.second=true}
         byPlayer.set(e.playerID,c);
       }
-      for(const c of byPlayer.values()){if(c.red)c.yellow=0;cards.push(c)}
+      for(const c of byPlayer.values()){if(c.second)c.yellow=0;cards.push(c)}
     }
     for(const c of cards){
-      let ban=c.red?1:0;
-      for(let i=0;i<c.yellow;i++){const n=(yellows.get(c.id)||0)+1;yellows.set(c.id,n);if(yellowBan(n))ban++}
+      let ban=0;
+      if(c.red){const n=dismissals.get(c.id)||0;ban=redBan(c.second,n);dismissals.set(c.id,n+1)}
+      for(let i=0;i<c.yellow;i++){const n=(yellows.get(c.id)||0)+1;yellows.set(c.id,n);ban+=yellowBan(n,match)}
       if(ban)bans.set(c.id,(bans.get(c.id)||0)+ban);
     }
   }
@@ -757,6 +768,24 @@ function interceptPass(from,to,defenders,zoneOf){
   return {player,point:to,travel:flight,fraction:null};
 }
 const blank=()=>({minutes:0,goals:0,assists:0,shots:0,onTarget:0,passes:0,completed:0,tackles:0,interceptions:0,fouls:0,yellow:0,red:0,saves:0,conceded:0,ownGoals:0});
+// A Premier League team sheet names nine substitutes.
+const benchSize=9;
+// The automatic bench: one goalkeeper, cover for every line, then the best of the rest.
+function autoBench(candidates){
+  const best=[...candidates].sort((a,b)=>ability(b).rating-ability(a).rating),picked=[],numbers=new Set();
+  const take=(role,limit)=>{for(const p of best){
+    if(limit<=0||picked.length>=benchSize)return;
+    if(picked.includes(p)||numbers.has(p.number)||(role?p.role!==role:p.role==='GK'))continue;
+    picked.push(p);numbers.add(p.number);limit--;
+  }};
+  take('GK',1);take('DF',2);take('MF',2);take('FW',2);take(null,benchSize);
+  return picked;
+}
+// The same choice for the lineup screen: ids of the substitutes for a starting eleven.
+function bench(players,ids){
+  const numbers=new Set(players.filter(p=>ids.includes(p.id)).map(p=>p.number));
+  return autoBench(players.filter(p=>selectable(p)&&!ids.includes(p.id)&&!numbers.has(p.number))).map(p=>p.id);
+}
 function makeSide(club,players,shape,draft,kit,benchDraft,layout,kickoff){
   if(!formations[shape])throw Error('formation');
   layout=layout?normalizeLayout(layout):null;
@@ -765,10 +794,12 @@ function makeSide(club,players,shape,draft,kit,benchDraft,layout,kickoff){
   if(draft?.length&&ids.some((id,i)=>id!==draft[i]))throw Error('lineup');
   const numbers=new Set(ids.map(id=>players.find(p=>p.id===id).number));
   const candidates=players.filter(p=>selectable(p)&&!ids.includes(p.id));
-  const ordered=benchDraft ? benchDraft.map(id=>candidates.find(p=>p.id===id)) :candidates.sort((a,b)=>Number(b.role==='GK')-Number(a.role==='GK')||ability(b).rating-ability(a).rating);
+  // Drafts saved when the app allowed 15 substitutes keep their first nine.
+  const chosen=benchDraft?.slice(0,benchSize);
+  const ordered=chosen ? chosen.map(id=>candidates.find(p=>p.id===id)) :autoBench(candidates.filter(p=>!numbers.has(p.number)));
   const bench=[];
-  for(const p of ordered){if(p&&!numbers.has(p.number)&&bench.length<15){bench.push(p.id);numbers.add(p.number)}}
-  if(benchDraft&&bench.length!==benchDraft.length)throw Error('lineup');
+  for(const p of ordered){if(p&&!numbers.has(p.number)){bench.push(p.id);numbers.add(p.number)}}
+  if(chosen&&bench.length!==chosen.length)throw Error('lineup');
   const squad=Object.fromEntries(players.map(p=>[p.id,{...p,pregameStats:statsOf(p),skill:ability(p),played:0,stats:blank(),started:ids.includes(p.id),appeared:ids.includes(p.id),entered:ids.includes(p.id)?0:null,exited:null}]));
   return {club:club.id,official:club.official,shape,...(layout?{layout}:{}),kit,ids,bench,squad,used:[],subs:0,windows:0,autoStep:0};
 }
@@ -1950,7 +1981,8 @@ function action(s){
     :(mind?mind.shot:1)*clamp((o.x-57)/30,0,1)*(.0105+.028*Math.sqrt(strength))*urgency*(s.rulesVersion===2?1.12:1)*closeChance*opportunity*shotRate*contextRate;
   // Defenders contest the ball more cautiously inside the penalty area. Calibrated
   // against 9,994 fouls and 126 penalty kicks in Wyscout's 380-match Italian sample.
-  const challengeRate=op.squad[near.id].stats.yellow>0 ? .50 : 1;
+  // tactics.bookedCare: how much of his usual foul rate a booked player keeps.
+  const challengeRate=op.squad[near.id].stats.yellow>0 ? (PT?TT.bookedCare??.50:.50) : 1;
   // With a trained policy, fouls in the box follow the attack's chance rate too: sides
   // that create more get more penalties, so penalties do not flatten the forecast.
   const challenge=s.decisionVersion>=3 ? (inBox ? (P?.engine.foulBoxRate!==undefined?P.engine.foulBoxRate*opportunity:.0025) : P?.engine.foulRate??.0325) : (inBox ? .00122 : .035);
@@ -2365,14 +2397,17 @@ function table(clubs,rows){
     const t=map.get(key);if(!t)continue;const gf=f.score[i],ga=f.score[1-i],res=gf>ga?'w':gf<ga?'l':'d';
     t.gp++;t[res]++;t.gf+=gf;t.ga+=ga;t.gd=t.gf-t.ga;t.pts+=res==='w'?3:res==='d'?1:0;t.form=(t.form+res.toUpperCase()).slice(-5);
   }
-  const groups=new Map();for(const t of map.values()){if(!groups.has(t.pts))groups.set(t.pts,[]);groups.get(t.pts).push(t.club)}
-  function mini(row){let p=0,d=0;const peers=groups.get(row.pts);
-    if(peers.some(h=>peers.some(a=>h!==a&&!played.some(f=>f.home===h&&f.away===a))))return [0,0];
+  // Premier League order: points, goal difference, goals scored. Clubs still level once the season
+  // is over are split by the points of their meetings, then by the away goals scored in them.
+  const level=t=>[t.pts,t.gd,t.gf].join('|'),complete=clubs.length>1&&[...map.values()].every(t=>t.gp===2*(clubs.length-1));
+  const groups=new Map();for(const t of map.values()){if(!groups.has(level(t)))groups.set(level(t),[]);groups.get(level(t)).push(t.club)}
+  function mini(row){let p=0,away=0;const peers=groups.get(level(row));
+    if(!complete||peers.length<2)return [0,0];
     for(const f of played){if(!peers.includes(f.home)||!peers.includes(f.away)||![f.home,f.away].includes(row.club))continue;
-      const i=Number(f.away===row.club),v=f.score[i]-f.score[1-i];p+=v>0?3:v===0?1:0;d+=v}
-    return [p,d];
+      const i=Number(f.away===row.club),v=f.score[i]-f.score[1-i];p+=v>0?3:v===0?1:0;if(i)away+=f.score[1]}
+    return [p,away];
   }
-  return Array.from(map.values()).map(t=>({...t,mini:mini(t)})).sort((a,b)=>b.pts-a.pts||b.mini[0]-a.mini[0]||b.mini[1]-a.mini[1]||b.gd-a.gd||b.gf-a.gf||a.club.localeCompare(b.club)).map((r,i)=>({...r,rank:i+1}));
+  return Array.from(map.values()).map(t=>({...t,mini:mini(t)})).sort((a,b)=>b.pts-a.pts||b.gd-a.gd||b.gf-a.gf||b.mini[0]-a.mini[0]||b.mini[1]-a.mini[1]||a.club.localeCompare(b.club)).map((r,i)=>({...r,rank:i+1}));
 }
 // Post-match rating of one player's report row, out of 10 (one decimal), or null when the
 // player had under 15 minutes and no decisive event. Read from the row's own counts, so
@@ -2540,6 +2575,6 @@ function withPolicy(base,policy){
     ...(l9.mood&&base.personality?{personality:{...base.personality,...l9.mood}}:{}),
     strengthResponse:{...base.strengthResponse,...strength,...(strength.dominance?{dominance:{...strength.dominance}}:{})},processModel:{...pm,engine:{...pm.engine,...engine},...(policy.net?{net:policy.net}:{}),selfPlay}};
 }
-g.Engine={pitchMotion,configure:m=>{model=m},passTypeOf,shotTypeOf,withPolicy,policyLevel,formations:Object.keys(formations),slots:(shape,layout)=>(layout?customSlots(layout):slots(shape)).map(slot=>({...slot})),normalizeLayout,reshape,windowReason,lineup,ability,playerProfile,applyTraitReferences,fitnessProfile,matchFitness,seasonConsequences,arrival,xG,xT,threatOnPass,offsideLine,interceptPass,kitPair,make,advance,tactics,positionFit,table,report,matchRatings:rows=>rows.map(matchRating),normalizeInstructions,instructionKeys,publicEstimate,lineupEffect};
+g.Engine={pitchMotion,bench,configure:m=>{model=m},passTypeOf,shotTypeOf,withPolicy,policyLevel,formations:Object.keys(formations),slots:(shape,layout)=>(layout?customSlots(layout):slots(shape)).map(slot=>({...slot})),normalizeLayout,reshape,windowReason,lineup,ability,playerProfile,applyTraitReferences,fitnessProfile,matchFitness,seasonConsequences,arrival,xG,xT,threatOnPass,offsideLine,interceptPass,kitPair,make,advance,tactics,positionFit,table,report,matchRatings:rows=>rows.map(matchRating),normalizeInstructions,instructionKeys,publicEstimate,lineupEffect};
 })(globalThis);
 

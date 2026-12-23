@@ -59,7 +59,7 @@ enum GuideTopic: String, Identifiable {
             GuideStep(icon: "person.crop.circle.badge.checkmark", title: l.tr("换首发", "Change a starter", "先発を変える"),
                       text: l.tr("在「首发」里点任意一个位置，从列表里选人。每名球员下面写着位置和预计开球时的体能（0–100）。", "Under Starting XI, tap any position and choose a player. Each player shows his position and estimated fitness at kickoff (0–100).", "「先発」でポジションをタップして選手を選びます。各選手にポジションとキックオフ時の推定体力（0–100）を表示します。")),
             GuideStep(icon: "person.3.sequence", title: l.tr("替补席", "Bench", "ベンチ"),
-                      text: l.tr("默认自动选择替补。关掉「自动选择替补」后可以自己勾选，最多 15 人。", "The bench is picked automatically. Turn off Automatic bench to choose up to 15 yourself.", "ベンチは自動で選ばれます。「控えを自動選択」をオフにすると最大15人を自分で選べます。")),
+                      text: l.tr("默认自动选择替补。关掉「自动选择替补」后可以自己勾选，最多 9 人。", "The bench is picked automatically. Turn off Automatic bench to choose up to 9 yourself.", "ベンチは自動で選ばれます。「控えを自動選択」をオフにすると最大9人を自分で選べます。")),
             GuideStep(icon: "slider.horizontal.3", title: l.tr("比赛打法", "Match plan", "戦い方"),
                       text: l.tr("在「战术」里设置心态、逼抢、节奏、宽度、进攻路线和传中方式，每个选项下面写明利弊。比赛中仍可修改。", "Under Tactics, set mentality, pressing, tempo, width, attacking route and crossing. Each option explains its trade-off. You can still change them during the match.", "「戦術」でメンタリティ、プレス、テンポ、幅、攻撃ルート、クロスを設定します。各選択肢に長所と短所を表示します。試合中も変更できます。")),
         ]

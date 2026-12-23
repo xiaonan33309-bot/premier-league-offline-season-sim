@@ -92,7 +92,7 @@ test('possession changes attacking width and the AI uses the score when grouping
 function foulState(straight,cautions){
   for(let seed=1;seed<1000000;seed++){
     let v=seed;const draw=()=>{v^=v<<13;v^=v>>>17;v^=v<<5;return (v>>>0)/4294967296};
-    draw();draw();if(draw()>=.03*(cautions ? .5 : 1))continue;
+    draw();draw();if(draw()>=.03*(cautions ? model.playTypes?.tactics?.bookedCare??.5 : 1))continue;
     const severity=draw();
     // The straight-red threshold is model.playTypes.tactics.straightRed (games with play types).
     const red=model.playTypes?.tactics?.straightRed??.0032;

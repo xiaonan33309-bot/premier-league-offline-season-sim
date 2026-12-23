@@ -1036,21 +1036,27 @@ final class LeagueStore: ObservableObject {
     func seasonSquad(_ club: String,before fixtureID: String?,from source: [Player]?=nil)->[Player] {
         let players=source ?? (book?.players ?? []).filter{$0.club==club}
         guard let fixtureID,let vm,let book else{return players}
-        let key=[club,fixtureID,String(reportVersion),book.rosterHash,String(players.count),String(availability?.version ?? 0)].joined(separator:"|")
+        let key=[club,fixtureID,String(reportVersion),book.rosterHash,String(players.count),String(availability?.version ?? 0),String(matchRatings?.version ?? 0)].joined(separator:"|")
         if source==nil,let cached=seasonSquadCache[key]{return cached}
         do {
             let fixtures=book.fixtures.filter{$0.home==club || $0.away==club}
+            var appeared:[String:[String]]=[:]
+            for (id,clubs) in matchRatings?.fixtures ?? [:] {
+                if let players=clubs[club] {appeared[id]=Array(players.keys)}
+            }
             // No simulated reports: only real bookings decide suspensions.
             let input:Payload=["club":club,"fixture":fixtureID,"fixtures":try fixtures.object(),
                                "simulated":[String:Any](),"bookings":try (book.publicBookings ?? [:]).object(),
-                               "squad":players.map(\.id)]
+                               "squad":players.map(\.id),
+                               // Who really played: an overturned or shorter ban ends there.
+                               "appeared":appeared]
             let effects:[String:SeasonEffect]=try vm.call("Engine","seasonConsequences",[input])
             let kickoff=book.fixtures.first{$0.id==fixtureID}?.kickoff
             let adjusted=players.map{p->Player in
                 var q=p
                 // Real injury and suspension lists come first; real bookings fill in the rest.
                 if let real=realAbsence(p,kickoff:kickoff) {
-                    q.seasonAbsence=real.0;q.absentUntil=real.1;q.bannedMatches=real.0=="suspended" ? 1:nil
+                    q.seasonAbsence=real.0;q.absentUntil=real.1;q.bannedMatches=real.0=="suspended" ? max(1,effects[p.id]?.bannedMatches ?? 1):nil
                     return q
                 }
                 guard let e=effects[p.id] ?? p.qid.flatMap({effects[$0]}) else{return q}
@@ -1065,7 +1071,18 @@ final class LeagueStore: ObservableObject {
             return adjusted
         }catch{return players}
     }
-    func draft(_ id: String)->Draft {(try? db?.get("draft-"+id)) ?? Draft()}
+    /// Substitutes a Premier League club names for a match.
+    static let benchSize=9
+    func draft(_ id: String)->Draft {
+        var d:Draft=(try? db?.get("draft-"+id)) ?? Draft()
+        // Lineups saved when the app allowed 15 substitutes keep their first nine.
+        if let bench=d.bench {d.bench=Array(bench.prefix(Self.benchSize))}
+        return d
+    }
+    /// The engine's own bench for a starting eleven: a goalkeeper, cover for every line, then the best.
+    func automaticBench(_ players:[Player],starters:[String?])->[String] {
+        (try? vm?.call("Engine","bench",[try players.object(),starters.compactMap{$0}])) ?? []
+    }
     func lineup(_ id: String,_ d: Draft,before fixtureID: String?=nil)->[String?] {
         let kickoff=fixtureID.flatMap{fid in book?.fixtures.first{$0.id==fid}?.kickoff}
         return (try? vm?.call("Device","draft",[try seasonSquad(id,before:fixtureID).object(),d.shape,try d.ids.object(),(d.layout as Any?) ?? NSNull(),(kickoff as Any?) ?? NSNull()],as:[String?].self)) ?? []
@@ -1378,10 +1395,10 @@ final class LeagueStore: ObservableObject {
         if let bench=draft.bench {
             let starting=Set(out.ids.compactMap{$0})
             var used=Set(out.ids.compactMap{$0}.compactMap{byID[$0]?.number}),named=Set<String>()
-            out.bench=bench.filter{id in
+            out.bench=Array(bench.filter{id in
                 guard !starting.contains(id),!named.contains(id),let p=eligible(id),let n=p.number,used.insert(n).inserted else{return false}
                 named.insert(id);return true
-            }
+            }.prefix(benchSize))
         }
         return out
     }
