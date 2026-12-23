@@ -153,6 +153,22 @@ def slide():
 def lead():
     P,_=fk(C['128_11'][35:36]);return 'LeftLeg' if P['LeftFoot'][0][1]>P['RightFoot'][0][1] else 'RightLeg'
 LEAD=lead();C['slide']=slide()
+def mend(a,name=''):
+    # Where a marker was lost a joint spins for a few frames: it goes straight from the last good turn to the next.
+    a=a.copy();n=len(a)
+    for i,b in enumerate(B):
+        q=a[:,3+i*4:7+i*4];lim=.62 if 'Foot' in b or 'Hand' in b else .8;w=2*np.arccos(np.clip(np.abs((q[1:]*q[:-1]).sum(1)),0,1));bad=np.zeros(n,bool)
+        for j in np.where(w>lim)[0]:bad[max(0,j-1):j+3]=True
+        j=0
+        while j<n:
+            if not bad[j]:j+=1;continue
+            e=j
+            while e<n and (bad[e] or bad[e:e+5].any()):e+=1
+            x=q[j-1] if j else q[min(e,n-1)];y=q[e] if e<n else x;y=y if x@y>=0 else -y
+            for c in range(j,e):k=(c-j+1)/(e-j+1);v=x*(1-k)+y*k;q[c]=v/np.linalg.norm(v)
+            print('mended',name,b,j,e);j=e
+        a[:,3+i*4:7+i*4]=q
+    return a
 def swing(a):
     # In the narrow capture room people ran with their arms held in. The swing they have is kept in time with
     # the legs but widened, about its own middle, to that of somebody running in the open.
@@ -182,8 +198,9 @@ def tread(P,Q):
         out.append(on.astype(float))
     return np.stack(out,1)
 if __name__=='__main__':
-    # Not used: basketball (102), where the arms are busy with a ball, and runs with arms that hardly swing.
-    loco='16_08 16_55 16_11 16_13 16_17 16_19 16_15 16_33 35_17 35_19 104_04 104_06 104_08 104_09 104_10 104_53 104_54 104_55 104_56 104_57 127_03 127_06 127_09 127_11 127_13 127_14 127_15 127_16 127_18 127_20 128_02 128_03 128_05 128_06 141_01 141_20 141_31 141_32 143_01 143_02 143_04 143_39 139_02 139_12 38_03 Rushed_FR Rushed_BR Rushed_SR WideLegs_SR Crouched_SR OnToesCrouched_FR OnToesCrouched_BR OnToesCrouched_SR OnToesCrouched_ID Neutral_SR Neutral_FW Neutral_FR Neutral_BR Neutral_SW Neutral_TR1 Neutral_ID WideLegs_ID'.split()
+    # Not used: basketball (102), where the arms are busy with a ball, runs with arms that hardly swing,
+    # and subject 104, whose feet were lost in every step.
+    loco='16_08 16_55 16_11 16_13 16_17 16_19 16_15 16_33 35_17 35_19 127_03 127_06 127_09 127_11 127_13 127_14 127_15 127_16 127_18 127_20 128_02 128_03 128_05 128_06 141_01 141_20 141_31 141_32 143_01 143_02 143_04 143_39 139_02 139_12 38_03 Rushed_FR Rushed_BR Rushed_SR WideLegs_SR Crouched_SR OnToesCrouched_FR OnToesCrouched_BR OnToesCrouched_SR OnToesCrouched_ID Neutral_SR Neutral_FW Neutral_FR Neutral_BR Neutral_SW Neutral_TR1 Neutral_ID WideLegs_ID'.split()
     act=['10_01','10_02','10_03','10_05','10_06','11_01','block','Star_ID','16_03','13_39','140_01','140_02','dive high','dive low','slide','128_11','127_23','124_06','127_21','18_05','19_05']
     trim={'141_33':(0,6),'143_39':(0,5),'143_40':(0,5),'139_02':(1,6),'140_01':(.8,5.6),'140_02':(1.1,5.8),'Star_ID':(1,5),'WildArms_FR':(4,16),'Elated_FR':(4,16),'Aeroplane_FR':(4,16),'WideLegs_SR':(4,14),'Crouched_SR':(4,12),
           'Rushed_FR':(3.3,20),'Rushed_BR':(3.3,16),'Rushed_SR':(2,16),'OnToesCrouched_FR':(3.3,12),'OnToesCrouched_BR':(3.3,16),'OnToesCrouched_SR':(3.3,18),'OnToesCrouched_ID':(0,3),'Neutral_SR':(3.3,12),'Neutral_FW':(4,22),'Neutral_FR':(4,24),'Neutral_BR':(4,18),'Neutral_SW':(4,16),'Neutral_TR1':(4,44),'Neutral_ID':(1,13),'WideLegs_ID':(1,10),'124_06':(1.6,5.3),'18_05':(.4,3.6),'19_05':(.4,3.6)}
@@ -195,6 +212,7 @@ if __name__=='__main__':
     for n in [x for x in loco+joy+act if x in C]:
         a=C[n].copy()
         if n in trim:a=a[int(trim[n][0]*30):int(trim[n][1]*30)]
+        if n not in act[:6] and 'dive' not in n:a=mend(a,n)
         P,Q=fk(a)
         # drop spells where capture jumps
         j=np.abs(np.linalg.norm(np.diff(P['Hips'],axis=0),axis=1))*30;bad=np.where(j>9)[0]
@@ -228,6 +246,17 @@ if __name__=='__main__':
         for i in range(len(B)):
             z=q[:,i*4:i*4+4];z*=np.where(z[:,3:]<0,-1,1)
         index.append([n,sum(map(len,rows)),len(a),kind]);rows.append(np.concatenate([np.stack([rx-rx[0],rz-rz[0],h],1),loc(a[:,:3]),loc(P['LeftFoot']),loc(P['RightFoot']),q[:,[i for i in range(len(B)*4) if i%4<3]],loc(P['LeftHand']),loc(P['RightHand']),tread(P,Q)],1))
+    # Running straight on: whole strides at a few speeds, from three men, all beginning at the same moment of the stride.
+    import run
+    U=run.Runs(globals());speeds=[2.4,3.4,4.9,6.4,7.8,9.2];rates=[];men=[(['09_01','09_02','09_03','09_06'],0.),(['128_02','128_03'],.3),(['16_35','35_17','35_19'],.3)]
+    for m,(names,keep) in enumerate(men):
+        S=U.stride([C[n] for n in names])
+        for v in speeds:
+            a,on,rate=U.at(v,S,keep);P,Q=fk(a);z=np.arange(len(a))*v/rate/len(a);o=0*z;q=a[:,3:].copy()
+            for i in range(len(B)):
+                w=q[:,i*4:i*4+4];w*=np.where(w[:,3:]<0,-1,1)
+            index.append([f'run {m} {v}',sum(map(len,rows)),len(a),4]);rows.append(np.concatenate([np.stack([o,z,o],1),a[:,:3],P['LeftFoot'],P['RightFoot'],q[:,[i for i in range(len(B)*4) if i%4<3]],P['LeftHand'],P['RightHand'],on],1))
+            if m==0:rates.append(round(float(rate),3))
     starts={n:(f,l) for n,f,l,_ in index}
     # The moment of contact: the toe passes the standing ankle; the ball lies just beyond the toe.
     kicks=[]
@@ -258,5 +287,5 @@ if __name__=='__main__':
     print('getup',best);apex={n:int(starts[n][0]+C[n][:,1].argmax()) for n in('16_03','13_39','127_21')};apex['124_06']=int(starts['124_06'][0]+C['124_06'][48:159,1].argmax())
     M=np.concatenate(rows);print(M.shape,np.abs(M).max(0)[:12].round(2))
     scale=np.array([1000]*2+[2000]+[4000]*9+[32767]*(len(B)*3)+[4000]*6+[1]*2);Z=np.clip(np.round(M*scale),-32767,32767).astype('<i2')
-    head=json.dumps({'bones':B,'fps':30,'width':M.shape[1],'clips':index,'kicks':kicks,'getup':best[2:],'apex':apex,'pair':pair,'moves':{n:list(starts[n]) for n in('slide','128_11','127_23','18_05','19_05','block','Star_ID')},'dives':[starts['dive low'][0],starts['dive high'][0]]}).encode();head+=b' '*((4-len(head)%4)%4)
+    head=json.dumps({'bones':B,'fps':30,'width':M.shape[1],'clips':index,'kicks':kicks,'getup':best[2:],'apex':apex,'pair':pair,'moves':{n:list(starts[n]) for n in('slide','128_11','127_23','18_05','19_05','block','Star_ID')},'run':{'speeds':speeds,'rates':rates,'men':len(men),'from':starts[f'run 0 {speeds[0]}'][0],'length':run.N},'dives':[starts['dive low'][0],starts['dive high'][0]]}).encode();head+=b' '*((4-len(head)%4)%4)
     open(sys.argv[2],'wb').write(np.uint32(len(head)).tobytes()+head+Z.tobytes());print(len(Z.tobytes())/1e6,'MB')

@@ -10,7 +10,7 @@ const AHEAD=[5,10,18,27],SIZE=8+4+12+6+1,WEIGHT=[...AHEAD.flatMap((_,i)=>[[1.5,1
 export class Moves{
   constructor(buffer){
     const n=new Uint32Array(buffer,0,1)[0],head=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,4,n)));
-    this.bones=head.bones;this.fps=head.fps;this.width=head.width;this.kicks=head.kicks;this.getup=head.getup;this.apex=head.apex;this.dives=head.dives;this.moves=head.moves;this.pair=head.pair;this.data=new Int16Array(buffer,4+n);this.count=this.data.length/this.width;
+    this.bones=head.bones;this.fps=head.fps;this.width=head.width;this.kicks=head.kicks;this.getup=head.getup;this.apex=head.apex;this.dives=head.dives;this.moves=head.moves;this.pair=head.pair;this.run=head.run;this.data=new Int16Array(buffer,4+n);this.count=this.data.length/this.width;
     this.clips=new Map(head.clips.map(([name,from,length,kind])=>[name,{name,from,length,kind}]));this.clipOf=new Uint16Array(this.count);this.list=[...this.clips.values()];this.list.forEach((c,i)=>this.clipOf.fill(i,c.from,c.from+c.length));
     this.twin=this.bones.map(b=>this.bones.indexOf(b.startsWith('Left')?'Right'+b.slice(4):b.startsWith('Right')?'Left'+b.slice(5):b));
     this.index();
@@ -55,26 +55,51 @@ export class Moves{
     this.bones.forEach((_,b)=>{const s=12+(mirror?this.twin[b]:b)*3,q=read(i*W+s,out.q[b]);if(k>1e-3)q.slerp(read(j*W+s,spare),k);if(mirror){q.y*=-1;q.z*=-1}});
     return out;
   }
+  // Running straight on is one stride repeated: `phase` counts strides, `level` lies between the speeds it is kept in.
+  stride(run,out){
+    const {speeds,from,length}=this.run,a=Math.min(Math.floor(run.level),speeds.length-2),k=run.level-a,x=((run.phase%1)+1)%1*length,i=Math.floor(x),j=(i+1)%length,f=x-i,base=from+(run.who*speeds.length+a)*length;
+    const o=this.sample(base+i,false,out),add=(row,w)=>{const p=this.sample(row,false,this.other??={});out.q.forEach((q,b)=>q.slerp(p.q[b],w));for(let c=0;c<3;c++)out.hips[c]+=(p.hips[c]-out.hips[c])*w};
+    add(base+j,f);if(k>.01){const up=this.upper??={};this.sample(base+length+i,false,up);const p=this.sample(base+length+j,false,this.other);up.q.forEach((q,b)=>out.q[b].slerp(q.slerp(p.q[b],f),k));for(let c=0;c<3;c++)out.hips[c]+=(up.hips[c]+(p.hips[c]-up.hips[c])*f-out.hips[c])*k}
+    return o;
+  }
+  level(v){const s=this.run.speeds;let i=0;while(i<s.length-2&&v>s[i+1])i++;return i+clamp((v-s[i])/(s[i+1]-s[i]),0,1)}
+  row(run){const {speeds,from,length}=this.run;return from+(run.who*speeds.length+Math.round(run.level))*length+Math.floor((((run.phase%1)+1)%1)*length)}
   // Strings captured moments along a path sampled every D seconds: `path[i]` has x, z, heading and
   // perhaps `low`, the height of the hips wanted. `acts` are moves that must happen: {at (index), end, frame, rate, mirror}.
-  follow(path,D,acts=[]){
+  follow(path,D,acts=[],who=0){
     const track=[],n=path.length,want=new Float32Array(SIZE),step=D*this.fps;let now=null,since=9;
     for(let i=0;i<n;i++){
       const act=acts.find(a=>i>=a.at&&i<a.end);
       if(act){if(now?.act!==act){now={act,seg:track.length?track.at(-1).seg+1:0,rate:act.rate,mirror:act.mirror,frame:act.frame+(i-act.at)*step*act.rate};since=0}else now.frame+=step*act.rate;const c=this.list[this.clipOf[Math.max(0,Math.round(act.frame))]];now.frame=clamp(now.frame,c.from,c.from+c.length-1);track.push({seg:now.seg,frame:now.frame,mirror:now.mirror,act});since+=D;continue}
       const p=path[i],s=Math.sin(p.heading),k=Math.cos(p.heading),q=j=>path[Math.min(n-1,j)],local=m=>{const t=m/step+i,a=q(Math.floor(t)),b=q(Math.floor(t)+1),u=t%1,x=a.x+(b.x-a.x)*u-p.x,z=a.z+(b.z-a.z)*u-p.z;return [x*k-z*s,x*s+z*k,wrap(a.heading-p.heading)]};
+      // Forwards and at a run: the stride, taken up where the legs are now.
+      const w=local(5),z=w[1]*this.fps/5,bend=Math.abs(local(10)[2]),runs=!p.style&&!(p.low&&p.low<.8)&&z>(now?.run?2.1:2.5)&&Math.abs(w[0])<w[1]*(now?.run?.5:.36)&&bend<(now?.run?.9:.6);
+      if(runs){
+        const pace=Math.hypot(w[0],w[1])*this.fps/5;
+        if(now?.run){const r=now.run,l=Math.floor(r.level),e=Math.min(l+1,this.run.rates.length-1);r.phase+=D*(this.run.rates[l]+(this.run.rates[e]-this.run.rates[l])*(r.level-l));r.level+=(this.level(pace)-r.level)*.2}
+        else{
+          const run={phase:0,level:this.level(pace),who:who%this.run.men};
+          if(now){
+            const o=this.list[this.clipOf[Math.floor(now.frame)]],f=Math.min(now.frame+step*now.rate,o.from+o.length-1),had=[...this.feet(f,now.mirror,o),...this.hands(f,now.mirror)];let best=Infinity,phase=0;
+            for(let h=0;h<this.run.length;h++){run.phase=h/this.run.length;const g=this.row(run),is=[...this.feet(g,false,this.list[this.clipOf[g]]),...this.hands(g,false)];let d=0;for(let m=0;m<18;m++){const v=(is[m]-had[m])*WEIGHT[12+m];d+=v*v}if(d<best){best=d;phase=run.phase}}
+            run.phase=phase;
+          }
+          now={seg:track.length?track.at(-1).seg+1:0,mirror:false,rate:1,run};since=0;
+        }
+        now.frame=this.row(now.run);track.push({seg:now.seg,frame:now.frame,mirror:false,run:{...now.run}});since+=D;continue;
+      }
       let c=now&&this.list[this.clipOf[Math.floor(now.frame)]],left=now?c.from+c.length-1-now.frame:0;
       if(now){now.frame+=step*now.rate;left-=step*now.rate}
-      const style=p.style??'',{pick,F}=this.pools[style],forced=!now||now.act||left<1.2||now.style!==style;
+      const style=p.style??'',{pick,F}=this.pools[style],forced=!now||now.act||now.run||left<1.2||now.style!==style;
       // Look for something better every tenth of a second.
-      if(forced||since>=.4&&i%2===0){
+      if(forced||since>=.55&&i%2===0){
         let o=0;for(const m of AHEAD){const g=local(m);want[o++]=g[0];want[o++]=g[1]}for(const m of [10,27]){const g=local(m);want[o++]=Math.sin(g[2]);want[o++]=Math.cos(g[2])}
         const feet=now?this.feet(Math.min(now.frame,c.from+c.length-1),now.mirror,c):[.1,.09,0,-.1,.09,0,0,0,0,0,0,0];for(const v of feet)want[o++]=v;for(const v of now?this.hands(Math.min(now.frame,c.from+c.length-1),now.mirror):[.3,.95,.1,-.3,.95,.1])want[o++]=v;want[o]=(p.low||.89);for(let j=0;j<SIZE;j++)want[j]*=WEIGHT[j];
         const slack=8;let best=Infinity,at=-1;
         for(let j=0,e=0;j<pick.length*2;j++,e+=SIZE){let d=0;for(let m=0;m<SIZE-1;m++){const v=F[e+m]-want[m];d+=v*v;if(d>best)break}if(d<best){const v=F[e+SIZE-1]-want[SIZE-1];d+=v*v*slack*4;if(d<best){best=d;at=j}}}
         let stay=Infinity;if(!forced){const v=this.describe(Math.floor(now.frame),now.mirror,c);stay=0;for(let m=0;m<SIZE;m++){const d=v[m]-want[m];if(m<8||m>=8&&m<12)stay+=d*d;else if(m===SIZE-1)stay+=d*d*slack*4}}
         const f=pick[at>>1],mirror=at%2===1,same=now&&!forced&&mirror===now.mirror&&Math.abs(f-now.frame)<4;
-        if(!same&&(forced||best<stay*.72-.12)){now={seg:track.length?track.at(-1).seg+1:0,frame:f,mirror,rate:1,style};c=this.list[this.clipOf[f]];since=0}
+        if(!same&&(forced||best<stay*.62-.15)){now={seg:track.length?track.at(-1).seg+1:0,frame:f,mirror,rate:1,style};c=this.list[this.clipOf[f]];since=0}
       }
       // Keep pace with the ground: a captured stride a little quicker or slower.
       const g=this.gone(now.frame,8,c),l=local(8),a=Math.hypot(g[0],g[1]),b=Math.hypot(l[0],l[1]),rate=a>.25?clamp(b/a,.78,1.28):1;now.rate+=(rate-now.rate)*.35;
@@ -85,14 +110,16 @@ export class Moves{
     // Blends: how far the body was, as it was seen, from where the new stretch has it. That fades away on top of
     // the new movement, so no joint ever jumps or changes its way round.
     track.forEach((n,i)=>{
-      if(!i||n.start!==i)return;const was=this.at(track,i-.01,{}),y=this.sample(n.frame,n.mirror,{});
+      if(!i||n.start!==i)return;const was=this.at(track,i-.01,{}),y=n.run?this.stride(n.run,{}):this.sample(n.frame,n.mirror,{});
       n.off=was.q.map((q,j)=>q.clone().multiply(y.q[j].invert()));n.shift=was.hips.map((v,j)=>v-y.hips[j]);
     });
     return track;
   }
   // The body at time index u of a track, blended out of the stretch before.
   at(track,u,out,length=6){
-    u=clamp(u,0,track.length-1);const i=Math.floor(u),t=track[i],n=track[i+1],f=n&&n.seg===t.seg?t.frame+(n.frame-t.frame)*(u-i):t.frame+(u-i)*track.step*.9;this.sample(this.within(f,t),t.mirror,out);
+    u=clamp(u,0,track.length-1);const i=Math.floor(u),t=track[i],n=track[i+1],f=n&&n.seg===t.seg?t.frame+(n.frame-t.frame)*(u-i):t.frame+(u-i)*track.step*.9;
+    if(t.run){const m=n?.run&&n.seg===t.seg?n.run:{phase:t.run.phase+.045*1.6,level:t.run.level},k=u-i;this.stride({who:t.run.who,phase:t.run.phase+(m.phase-t.run.phase)*k,level:t.run.level+(m.level-t.run.level)*k},out)}
+    else this.sample(this.within(f,t),t.mirror,out);
     const age=u-t.start,L=t.act?.blend??length;
     if(t.start>0&&age<L){const k=1-ease(age/L),n=track[t.start];for(let j=0;j<3;j++)out.hips[j]+=n.shift[j]*k;out.q.forEach((q,j)=>q.premultiply(spare.identity().slerp(n.off[j],k)))}
     return out;
