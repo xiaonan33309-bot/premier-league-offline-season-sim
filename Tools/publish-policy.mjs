@@ -1,18 +1,24 @@
 // Publish the trained match decision policy from model.json so installed apps can
 // download it on open (LeagueStore.checkPolicyUpdate). Writes
 //   Models/policy-<version>.json  the engine parameters, nothing else
-//   Models/manifest.json          version, path and SHA-256 of that file
+//   Models/manifest.json          version, path and SHA-256 of that file (under "match")
 // Commit both to main. An app installs a policy only if its version is newer than
 // the one it bundles and every parameter is one its engine knows, inside a safe range.
 //   node Tools/card-train.mjs --write (or a Colab run), raise processModel.selfPlay.version,
 //   then node Tools/publish-policy.mjs
+// To take a policy back, put the older parameters into model.json and publish them with a higher version.
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import '../Touchline/Resources/Film/net.js';
 import '../Touchline/Resources/engine.js';
 const root=new URL('../',import.meta.url);
 const model=JSON.parse(fs.readFileSync(new URL('Touchline/Resources/model.json',root)));
 const pm=model.processModel,meta=pm.selfPlay;
 if(!meta?.version)throw Error('model.json has no processModel.selfPlay.version: train and version a policy first');
+// Only numbers travel; dates and notes stay here.
+const numbers=v=>Array.isArray(v)?v:Object.fromEntries(Object.entries(v).filter(([k,x])=>k!=='version'&&(typeof x==='number'||x&&typeof x==='object'&&(!Array.isArray(x)||x.every(y=>typeof y==='number')))).map(([k,x])=>[k,typeof x==='number'?x:numbers(x)]));
+// A match remembers its nets by name, so every version gets names of its own.
+const nets=model.playerNets&&Object.fromEntries(Object.entries(model.playerNets).map(([kind,net])=>[kind,{...net,id:`${kind}-${meta.version}`}]));
 const policy={format:1,version:meta.version,requires:Engine.policyLevel,trainedAt:meta.trainedAt,engine:pm.engine,
   strength:{shotResponse:model.strengthResponse.shotResponse,finishResponse:model.strengthResponse.finishResponse,finishScale:model.strengthResponse.finishScale,
     // Level 8: control of the game by the stronger side.
@@ -36,6 +42,12 @@ const policy={format:1,version:meta.version,requires:Engine.policyLevel,trainedA
     ...(model.availabilityModel?{availability:{own:model.availabilityModel.own,opponent:model.availabilityModel.opponent,centre:model.availabilityModel.centre,cap:model.availabilityModel.cap}}:{}),
     ...(model.lineupModel?{lineup:{k:model.lineupModel.k,cap:model.lineupModel.cap}}:{}),
     ...(model.personality?{mood:{crowdMood:model.personality.crowdMood}}:{})}:{}),
+  // Level 11: movement, decisions and shapes of the live pitch, and trained nets for them (model.playerNets).
+  ...(Engine.policyLevel>=11?{
+    ...(model.movementModel?{movement:numbers(model.movementModel)}:{}),
+    ...(model.decisionModel?.live?{decisions:numbers(model.decisionModel)}:{}),
+    ...(model.shapeModel?{shapes:{goals:model.shapeModel.goals,pair:model.shapeModel.pair}}:{}),
+    ...(nets?{nets}:{})}:{}),
   training:{method:meta.method,sources:meta.sources,lossBefore:meta.lossBefore,lossAfter:meta.lossAfter}};
 // The app runs the same check; refuse to publish what it would refuse to install.
 if(!Engine.withPolicy({...model,processModel:{...pm,selfPlay:{version:meta.version-1}}},policy))throw Error('policy fails the engine checks');
@@ -43,7 +55,9 @@ const body=JSON.stringify(policy,null,1)+'\n',path=`Models/policy-${meta.version
 fs.mkdirSync(new URL('Models/',root),{recursive:true});
 fs.writeFileSync(new URL(path,root),body);
 const mURL=new URL('Models/manifest.json',root),previous=fs.existsSync(mURL)?JSON.parse(fs.readFileSync(mURL)):{};
-// Player ratings (Tools/build-player-ratings.mjs) share the manifest and are kept.
-const manifest={...previous,format:1,version:meta.version,requires:policy.requires,path,sha256:crypto.createHash('sha256').update(body).digest('hex')};
+// Policies of level 11 and up go under "match". The top level keeps the last one that older apps can read:
+// they look nowhere else and would report a failed update for anything newer.
+const entry={version:meta.version,requires:policy.requires,path,sha256:crypto.createHash('sha256').update(body).digest('hex')};
+const manifest=policy.requires>=11?{...previous,format:1,match:entry}:{...previous,format:1,...entry};
 fs.writeFileSync(mURL,JSON.stringify(manifest,null,1)+'\n');
 console.log(JSON.stringify(manifest));

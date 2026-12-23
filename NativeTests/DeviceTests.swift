@@ -333,6 +333,39 @@ final class DeviceTests:XCTestCase {
         XCTAssertEqual(try Runtime(policy: #"{"format":1}"#).policyVersion, bundled)
     }
 
+    @MainActor func testLearnedFilmFilesAreVerifiedStoredAndTakenBack() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".sqlite")
+        let clean = { try? FileManager.default.removeItem(at: LearnedFilm.folder); UserDefaults.standard.removeObject(forKey: "film.body.json") }
+        clean()
+        defer { clean(); try? FileManager.default.removeItem(at: url) }
+        let hex = { (data: Data) in SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+        final class Server { var version = 1; var body = Data("{}".utf8); var hash: String? }
+        let server = Server()
+        var sources = MatchStartSources()
+        sources.policyManifest = { ModelManifest(film: ["body.json": .init(version: server.version, sha256: server.hash ?? hex(server.body), url: URL(string: "https://example.invalid/Models/film-body-1.json")!)]) }
+        sources.download = { _ in server.body }
+        let store = LeagueStore(databaseURL: url, matchSources: sources)
+        store.activateForMatchTest()
+        XCTAssertNil(LearnedFilm.read("body.json"))
+        await store.checkPolicyUpdate()
+        XCTAssertNil(store.modelUpdateIssue)
+        XCTAssertEqual(LearnedFilm.read("body.json"), Data("{}".utf8))
+        // Another hash, or more than a film file may have: the last good one stays.
+        server.version = 2; server.body = Data("[]".utf8); server.hash = hex(Data())
+        await store.checkPolicyUpdate()
+        XCTAssertEqual(store.modelUpdateIssue, "body.json 2")
+        server.hash = nil; server.body = Data(count: LearnedFilm.files["body.json"]! + 1)
+        await store.checkPolicyUpdate()
+        XCTAssertEqual(LearnedFilm.read("body.json"), Data("{}".utf8))
+        XCTAssertEqual(LearnedFilm.version("body.json"), 1)
+        // An empty file goes back to what the app came with.
+        server.version = 3; server.body = Data()
+        await store.checkPolicyUpdate()
+        XCTAssertNil(LearnedFilm.read("body.json"))
+        XCTAssertEqual(LearnedFilm.version("body.json"), 3)
+        XCTAssertNil(LearnedFilm.read("../secrets"))
+    }
+
     @MainActor func testPlayersCarryTheirRatingAndNewerRatingsAreDownloaded() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".sqlite")
         defer { try? FileManager.default.removeItem(at: url) }

@@ -129,15 +129,17 @@ export class Moves{
       const g=this.gone(now.frame,8,c),l=local(8),a=Math.hypot(g[0],g[1]),b=Math.hypot(l[0],l[1]),rate=a>.25?clamp(b/a,.78,1.28):1;now.rate+=(rate-now.rate)*.35;
       now.frame=Math.min(now.frame,c.from+c.length-1);track.push({seg:now.seg,frame:now.frame,mirror:now.mirror});since+=D;
     }
+    track.step=step;this.join(track);return track;
+  }
+  join(track){
     // Where each stretch begins, for the blends between them.
-    track.forEach((t,i)=>{t.start=i&&track[i-1].seg===t.seg?track[i-1].start:i});track.step=step;
+    track.forEach((t,i)=>{t.start=i&&track[i-1].seg===t.seg?track[i-1].start:i});
     // Blends: how far the body was, as it was seen, from where the new stretch has it. That fades away on top of
     // the new movement, so no joint ever jumps or changes its way round.
     track.forEach((n,i)=>{
       if(!i||n.start!==i)return;const was=this.at(track,i-.01,{}),y=n.run?this.stride(n.run,{}):this.sample(n.frame,n.mirror,{});
       n.off=was.q.map((q,j)=>q.clone().multiply(y.q[j].invert()));n.shift=was.hips.map((v,j)=>v-y.hips[j]);
     });
-    return track;
   }
   // The body at time index u of a track, blended out of the stretch before.
   at(track,u,out,length=6){
@@ -148,6 +150,26 @@ export class Moves{
     if(t.start>0&&age<L){const k=1-ease(age/L),n=track[t.start];for(let j=0;j<3;j++)out.hips[j]+=n.shift[j]*k;out.q.forEach((q,j)=>q.premultiply(spare.identity().slerp(n.off[j],k)))}
     return out;
   }
+  // Bodies made for this film (body.js) are kept behind the captured ones and forgotten before the next.
+  add(name,rows){
+    this.captured??={data:this.data,count:this.count,clips:this.list.length,clipOf:this.clipOf};
+    const W=this.width,n=this.bones.length,first=this.count,whole=v=>Math.max(-32767,Math.min(32767,Math.round(v))),data=new Int16Array(this.data.length+rows.length*W);data.set(this.data);
+    let turn=0;rows.forEach(({x,z,h,body,turns},i)=>{
+      const o=(first+i)*W;if(i)turn+=((h-rows[i-1].h+Math.PI*5)%(Math.PI*2))-Math.PI;
+      const row=[(x-rows[0].x)*1000,(z-rows[0].z)*1000,turn*2000,...body.hips.map(v=>v*4000),...body.feet.map(v=>v*4000)];for(const q of turns){const k=q.w<0?-32767:32767;row.push(q.x*k,q.y*k,q.z*k)}
+      row.push(...body.hands.map(v=>v*4000),...body.stands);for(let j=0;j<W;j++)data[o+j]=whole(row[j]);
+    });
+    const clipOf=new Uint16Array(first+rows.length);clipOf.set(this.clipOf);clipOf.fill(this.list.length,first);
+    this.list.push({name,from:first,length:rows.length,kind:9});this.data=data;this.count=first+rows.length;this.clipOf=clipOf;return first;
+  }
+  // Whether these moves can take the place of others: the same body, and every move the films call for.
+  replaces(old){
+    const names=o=>Object.keys(o??{}),all=(a,b)=>names(a).every(k=>Object.hasOwn(b??{},k)),inside=f=>Number.isFinite(f)&&f>=0&&f<this.count;
+    return this.fps===old.fps&&this.width===old.width&&this.bones.join()===old.bones.join()&&this.data.length%this.width===0&&this.list.every(c=>c.from>=0&&c.length>1&&c.from+c.length<=this.count)
+      &&all(old.moves,this.moves)&&all(old.apex,this.apex)&&Object.values(this.moves).every(([f,n])=>inside(f)&&inside(f+n-1))&&Object.values(this.apex).every(inside)&&this.kicks.length>=old.kicks.length&&this.kicks.every(k=>k.length===5&&inside(k[1]))
+      &&this.dives.length>=old.dives.length&&this.dives.every(inside)&&this.flight.length===3&&this.run.rates.length===this.run.speeds.length&&inside(this.run.from+this.run.men*this.run.speeds.length*this.run.length-1);
+  }
+  forget(){const c=this.captured;if(c){this.data=c.data;this.count=c.count;this.clipOf=c.clipOf;this.list.length=c.clips}}
   within(f,t){const c=this.list[this.clipOf[Math.floor(t.frame)]];return clamp(f,c.from,c.from+c.length-1.001)}
 }
 const spare=new Q(),own=(a,b)=>{const v=Math.sin(a*12.9898+b*78.233)*43758.5453;return v-Math.floor(v)};

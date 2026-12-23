@@ -10,11 +10,13 @@ final class Runtime {
     /// The bundled model.json, parsed once: applyPolicy merges every downloaded policy into it.
     private let bundledModel: Any
     private let decoder = JSONDecoder()
-    init(policy: String? = nil) throws {
+    init(policy: String? = nil,past: [String] = []) throws {
         guard let js = JSContext() else { throw GameError.message("javascript") }
         context = js
         let model = try JSONSerialization.jsonObject(with:Data(Self.resource("model","json").utf8))
         bundledModel = model
+        js.evaluateScript(try Self.netRunner())
+        try check()
         for file in ["feeds", "engine", "device", "ratings"] {
             js.evaluateScript(try Self.resource(file,"js"))
             try check()
@@ -24,6 +26,7 @@ final class Runtime {
         // A stored policy that no longer validates (for example after an app update
         // bundles a newer one) is ignored and the bundled parameters stay in use.
         if let policy { _ = try? applyPolicy(policy) }
+        for text in past { try? remember(text) }
         if let values=model as? Payload,let prior=values["teamModel"],let training=values["teamFormTraining"] {
             _ = try raw("Feeds","configureTeamForm",[prior,training])
         }
@@ -46,17 +49,32 @@ final class Runtime {
         policyVersion = version
         return version
     }
+    /// The trained nets of an earlier policy, for matches that began with them. Nothing else of it is used.
+    private func remember(_ text: String) throws {
+        _ = try raw("Engine","remember",[try JSONSerialization.jsonObject(with:Data(text.utf8))])
+    }
     nonisolated static func resource(_ file: String,_ ext: String) throws -> String {
         guard let url=Bundle.main.url(forResource:file,withExtension:ext) else{throw GameError.message("resource-"+file)}
         return try String(contentsOf:url,encoding:.utf8)
     }
+    /// Runs the trained nets of a policy; the films use the same file.
+    nonisolated private static func netRunner() throws -> String {
+        guard let url=Bundle.main.url(forResource:"net",withExtension:"js",subdirectory:"Film") else{throw GameError.message("resource-net")}
+        return try String(contentsOf:url,encoding:.utf8)
+    }
     // This JSContext belongs only to this worker. UI sessions never cross the actor boundary.
-    nonisolated static func forecast(_ snapshots:[String:String]) throws -> [String:Double] {
+    nonisolated static func forecast(_ snapshots:[String:String],policies:[String]=[]) throws -> [String:Double] {
         try Task.checkCancellation()
         guard let js=JSContext() else{throw GameError.message("javascript")}
+        js.evaluateScript(try netRunner())
         for file in ["engine","device"] {js.evaluateScript(try resource(file,"js"))}
         let model=try JSONSerialization.jsonObject(with:Data(resource("model","json").utf8))
-        js.objectForKeyedSubscript("Engine")?.invokeMethod("configure",withArguments:[model])
+        let engine=js.objectForKeyedSubscript("Engine")
+        engine?.invokeMethod("configure",withArguments:[model])
+        // A match under way needs the trained nets it began with; everything else is in its saved state.
+        for text in policies {
+            if let policy=try? JSONSerialization.jsonObject(with:Data(text.utf8)) {engine?.invokeMethod("remember",withArguments:[policy])}
+        }
         guard js.exception==nil,let device=js.objectForKeyedSubscript("Device") else{throw GameError.message("engine")}
         var deadlines:[String:Double]=[:]
         for (id,snapshot) in snapshots {
