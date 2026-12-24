@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-/// One shot to be shown as a film: the event and the last few movements that led to it.
+/// One shot, won ball or skill to be shown as a film: the event and the last few movements that led to it.
 struct FilmClip: Encodable, Identifiable {
     let event: MatchEvent
     let moves: [Movement]
@@ -12,11 +12,21 @@ struct FilmClip: Encodable, Identifiable {
 
     /// Nil unless the movement of the shot itself is among `recent` (oldest first).
     init?(event: MatchEvent, recent: [Movement], kits: [String], build: Bool) {
-        guard ["goal","ownGoal","save","miss"].contains(event.kind), kits.count == 2, event.a != nil,
+        guard ["goal","ownGoal","save","miss","tackle","intercept"].contains(event.kind) || (event.kind == "carry" && event.trick != nil && event.b != nil),
+              kits.count == 2, event.a != nil,
               // An own goal is nobody's shot: the ball simply ends in the net.
               let last = recent.lastIndex(where: {
-                  event.kind == "ownGoal" ? min($0.ballTo.x, 105-$0.ballTo.x) < 2 : $0.sourceID == event.a
+                  switch event.kind {
+                  case "ownGoal": return min($0.ballTo.x, 105-$0.ballTo.x) < 2
+                  // The ball was with the man who lost it and ended with the one who won it.
+                  case "tackle", "intercept": return $0.sourceID == event.b && $0.receiverID == event.a
+                  // He keeps the ball all the way.
+                  case "carry": return $0.sourceID == event.a && $0.receiverID == event.a
+                  default: return $0.sourceID == event.a
+                  }
               }) else { return nil }
+        // Only a pass along the ground can be cut out by a sliding foot.
+        if event.kind == "intercept", !(8...28).contains(hypot(recent[last].ballTo.x-recent[last].ballFrom.x, recent[last].ballTo.y-recent[last].ballFrom.y)) { return nil }
         // Only what follows on without a gap belongs to the move.
         var first = last
         while first > 0, last-first < 3, recent[first].begin-recent[first-1].end < 0.5 { first -= 1 }
@@ -34,7 +44,7 @@ struct FilmClip: Encodable, Identifiable {
     /// The film is on screen (its first picture has been drawn).
     @Published private(set) var showing = false
     /// A corner picture beside the running match, on the side away from the ball.
-    private(set) var small = false
+    @Published private(set) var small = false
     private(set) var left = false
     @Published private(set) var web: WKWebView?
     private var ready = false
@@ -84,6 +94,10 @@ struct FilmClip: Encodable, Identifiable {
         }
         return true
     }
+    /// Play is on again: a film that fills the pitch goes on in the corner, so nothing live is hidden.
+    func shrink() {
+        if clip != nil, !small { small = true }
+    }
     func stop() {
         limit?.cancel()
         guard clip != nil else { return }
@@ -107,15 +121,43 @@ struct FilmClip: Encodable, Identifiable {
     }
 }
 
-/// The page's own files, read from the app.
+/// What has been learned since this app was built: data for the films, never code. The page looks for it
+/// under learned/ when it opens; what is missing or does not pass its checks is replaced by the bundled files.
+enum LearnedFilm {
+    /// File names and the most bytes each may have.
+    static let files = ["body.json": 8_000_000, "moves.bin": 12_000_000]
+    static var folder: URL { URL.applicationSupportDirectory.appendingPathComponent("LearnedFilm", isDirectory: true) }
+
+    static func version(_ name: String) -> Int { UserDefaults.standard.integer(forKey: "film.\(name)") }
+    /// Data whose hash has been verified. An empty file takes the learned one away again.
+    static func store(_ data: Data, name: String, version: Int) throws {
+        guard let most = files[name], data.count <= most else { throw GameError.message("film") }
+        let url = folder.appendingPathComponent(name)
+        if data.isEmpty {
+            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+        } else {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+        }
+        UserDefaults.standard.set(version, forKey: "film.\(name)")
+    }
+    static func read(_ name: String) -> Data? {
+        guard files[name] != nil else { return nil }
+        return try? Data(contentsOf: folder.appendingPathComponent(name))
+    }
+}
+
+/// The page's own files, read from the app; learned/… are the downloaded ones.
 private final class FilmFiles: NSObject, WKURLSchemeHandler {
     static let scheme = "touchline-film"
-    private static let types = ["html":"text/html","js":"text/javascript","glb":"model/gltf-binary","bin":"application/octet-stream"]
+    private static let types = ["html":"text/html","js":"text/javascript","glb":"model/gltf-binary","bin":"application/octet-stream",
+                                "webp":"image/webp","json":"application/json"]
 
     func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
         guard let url = task.request.url, let folder = Bundle.main.url(forResource: "Film", withExtension: nil),
               let type = Self.types[url.pathExtension], !url.pathComponents.contains(".."),
-              let data = try? Data(contentsOf: folder.appendingPathComponent(url.path)),
+              let data = url.path.hasPrefix("/learned/") ? LearnedFilm.read(url.lastPathComponent)
+                : try? Data(contentsOf: folder.appendingPathComponent(url.path)),
               let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
                                              headerFields: ["Content-Type": type, "Content-Length": String(data.count)]) else {
             task.didFailWithError(URLError(.fileDoesNotExist))
@@ -170,6 +212,7 @@ struct FilmOverlay: ViewModifier {
                     .opacity(stage.showing ? 1 : 0)
                     .allowsHitTesting(stage.showing)
                     .animation(.easeInOut(duration: 0.25), value: stage.showing)
+                    .animation(.easeInOut(duration: 0.25), value: stage.small)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(league.tr("跳过","Skip","スキップ"))
                     .accessibilityAddTraits(.isButton)

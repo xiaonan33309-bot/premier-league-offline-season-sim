@@ -1031,6 +1031,22 @@ function skillZ(p,key){
   const r=p?.ratings,v=r?.attrs?.[key];if(!Number.isFinite(v))return 0;
   const m=skillNorms?.[r.group]?.[key]??65;return clamp((v-m)/11,-3,3);
 }
+// How a dribbler went past his man: a name for the commentary and the film. It is settled after the
+// run has succeeded and from the event itself, without random(s), so no result depends on it.
+// Skill, flair and the place decide: most players just run past, the rainbow flick is for the few.
+function trickOf(s,p,o,gap){
+  const flair=personaOf(p).flair,feet=(skillZ(p,'dribbling')+skillZ(p,'technique'))/2;
+  const gift=.6*feet+.2*skillZ(p,'agility')+.4*flair-({DF:.8,MF:.2}[p.role]??0);
+  let h=2166136261;for(const c of `${p.id}|${s.events.length}|${s.play}`)h=Math.imul(h^c.charCodeAt(0),16777619);
+  const next=()=>{h=Math.imul(h^h>>>15,2246822507);h=Math.imul(h^h>>>13,3266489909);h^=h>>>16;return (h>>>0)/4294967296};
+  if(next()>=clamp(1/(1+Math.exp(1.9-1.3*gift)),.02,.75))return null;
+  const wide=Math.abs(o.y-34)>17,close=gap<2.2;
+  const kinds={stepover:wide?1.5:1,roulette:.7*Math.exp(.4*feet)*(close?1.5:.7)*(wide?.7:1),
+    elastico:feet>0?.35*Math.exp(.5*gift):0,rainbow:gift>.9&&flair>0&&o.x>52?.1*Math.exp(.5*gift)*(wide?1.6:.8):0};
+  let left=next()*Object.values(kinds).reduce((a,b)=>a+b,0);
+  for(const kind in kinds)if((left-=kinds[kind])<0)return kind;
+  return 'stepover';
+}
 // Team tactics: route (-1 patient build-up with through balls, +1 direct long balls
 // on the counter) and delivery (-1 low crosses and cut-backs, +1 high crosses).
 function passTypePreference(type,I,T,holder,receiver,counter){
@@ -1368,7 +1384,12 @@ function make(input){
   }
   if(model.decisionModel?.version===1&&s.decisionVersion>=4){
     s.decisionModel=model.decisionModel;
-    if(model.decisionModel.live)s.movementModel=model.movementModel;
+    if(model.decisionModel.live){
+      s.movementModel=model.movementModel;
+      // The weights stay with the engine; the match remembers which nets it began with.
+      const names=Object.entries(model.playerNets??{}).filter(([kind,file])=>loadNet(kind,file)).map(([kind,file])=>[kind,file.id]);
+      if(names.length)s.playerNets=Object.fromEntries(names);
+    }
   }
   if(model.positionModel?.version===1){s.positionVersion=1;s.positionModel=model.positionModel;fitPositions(s)}
   const b=pos(52.5,34);const points=teams.flatMap((t,i)=>anchors(s,i,b,0));Object.assign(points.find(p=>p.id===s.owner),b);
@@ -1576,6 +1597,116 @@ function pitchMotion(s){
   const {to,state}=rollMotion(s,m,from,memory,M);
   return track.view={begin:m.begin,end:m.end,from,to:to.map(p=>marker(p,p)),...ball,state,origin:memory};
 }
+// Trained networks that came with a policy (policy level 11, run by Film/net.js): `movement` says where
+// everybody goes next, `choice` whom the man on the ball looks for and whether he shoots or takes his man
+// on. A match keeps the names of the nets it began with; if one is no longer there, or gives a number that
+// cannot be used, the linear models it stands in for carry on. Nothing here calls random(s).
+const nets=new Map();
+const netRows={movement:22,choice:22},netOutputs={movement:'move',choice:'pass'};
+function loadNet(kind,file){
+  if(!g.Net||!file||typeof file.id!=='string'||!file.id||file.id.length>40)return null;
+  const known=nets.get(file.id);if(known)return known.kind===kind?known:null;
+  try{
+    const sight=file.sight,use=file.use??{},catalogue=kind==='movement'?movementSight:choiceSight;
+    if(!Array.isArray(sight)||!sight.length||sight.length>120||!sight.every(k=>Object.hasOwn(catalogue,k))||file.inputs?.player!==sight.length)return null;
+    if(!Object.keys(file.inputs).every(k=>k==='player'||k==='near'&&file.inputs.near===6))return null;
+    if(!Object.values(use).every(v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=5))return null;
+    const net=g.Net.compile(file,200000),n=netRows[kind],probe=k=>{const x=g.Net.value(k==='near'?n*n:n,file.inputs[k]);x.a.forEach((_,i)=>{x.a[i]=Math.sin(i*1.7)});return x};
+    const out=net.run(Object.fromEntries(Object.keys(file.inputs).map(k=>[k,probe(k)]))),main=out[netOutputs[kind]];
+    if(!g.Net.sound(out)||main?.n!==n||!(kind==='movement'?main.d===2||main.d===4:main.d===1)||kind==='choice'&&(out.act?.n!==1||out.act.d!==2))return null;
+    const made={kind,id:file.id,run:net.run,sight:sight.map(k=>catalogue[k]),near:!!file.inputs.near,use};nets.set(file.id,made);return made;
+  }catch{return null}
+}
+// Nets of an earlier policy, for the matches that began with them.
+function remember(policy){for(const [kind,file] of Object.entries(policy?.nets??{}))if(Object.hasOwn(netRows,kind))loadNet(kind,file)}
+function playerNet(s,kind){const id=s.playerNets?.[kind];return id?nets.get(id)??null:null}
+const netSeen=(net,list,c)=>{const x=g.Net.value(list.length,net.sight.length);list.forEach((p,i)=>net.sight.forEach((f,j)=>{x.a[i*net.sight.length+j]=f(p,c)}));return x};
+// How every two of them stand to each other, seen by the first in his own direction of play.
+function netNear(list){
+  const n=list.length,x=g.Net.value(n*n,6);
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++){
+    const a=list[i],b=list[j],same=a.side===b.side,q=same?b.at:{x:105-b.at.x,y:68-b.at.y,vx:-b.at.vx,vy:-b.at.vy},dx=q.x-a.at.x,dy=q.y-a.at.y,o=(i*n+j)*6;
+    x.a[o]=dx/10;x.a[o+1]=dy/10;x.a[o+2]=Math.exp(-Math.sqrt(dx*dx+dy*dy)/5);x.a[o+3]=(q.vx-a.at.vx)/5;x.a[o+4]=(q.vy-a.at.vy)/5;x.a[o+5]=same?1:0;
+  }
+  return x;
+}
+// What a player can see, by name; a net lists the names it reads. Lengths in tens of metres, speeds in fives
+// of metres a second, always in the player's own direction of play.
+const neighbour=(list,k,f)=>(p,c)=>{const n=p[list][k];return n?f(n,p):list==='men'||list==='mates'?f({x:p.at.x+40,y:p.at.y,vx:0,vy:0,d:40},p):0};
+const beside=Object.fromEntries([['man','men'],['mate','mates']].flatMap(([name,list])=>[0,1,2].flatMap(k=>[
+  [name+(k+1)+'X',neighbour(list,k,(n,p)=>(n.x-p.at.x)/10)],[name+(k+1)+'Y',neighbour(list,k,(n,p)=>(n.y-p.at.y)/10)],[name+(k+1)+'D',neighbour(list,k,n=>Math.exp(-n.d/6))],
+  [name+(k+1)+'VX',neighbour(list,k,n=>n.vx/5)],[name+(k+1)+'VY',neighbour(list,k,n=>n.vy/5)]])));
+const personal={
+  x:p=>(p.at.x-52.5)/52.5,y:p=>(p.at.y-34)/34,vx:p=>p.at.vx/5,vy:p=>p.at.vy/5,
+  GK:p=>p.keeper?1:0,...Object.fromEntries(['CB','FB','CM','WM','ST','WF'].map(k=>[k,p=>!p.keeper&&p.group===k?1:0])),
+  ...Object.fromEntries(['passing','finishing','dribbling','crossing','pace','technique','positioning','tackling','interceptions','heading','longShots'].map(k=>[k,p=>p.man?skillZ(p.man,k):0])),
+  work:p=>p.man?(p.man.skill.work-.7)*3:0,tired:p=>p.man?1-movementFactor(p.man,33000,.8,.28):0,
+  mentality:(p,c)=>c.orders[p.side].mentality,pressing:(p,c)=>c.orders[p.side].pressing,tempo:(p,c)=>c.orders[p.side].tempo,width:(p,c)=>c.orders[p.side].width,
+  theirMentality:(p,c)=>c.orders[1-p.side].mentality,theirPressing:(p,c)=>c.orders[1-p.side].pressing,theirTempo:(p,c)=>c.orders[1-p.side].tempo,theirWidth:(p,c)=>c.orders[1-p.side].width,
+  lead:(p,c)=>clamp(c.score[p.side]-c.score[1-p.side],-2,2)/2,minute:(p,c)=>c.minute/90,...beside,
+};
+const movementSight={...personal,
+  slotX:p=>(p.slot.x-p.at.x)/10,slotY:p=>(p.slot.y-p.at.y)/10,homeX:p=>(p.slot.x-52.5)/52.5,homeY:p=>(p.slot.y-34)/34,
+  ballX:(p,c)=>(c.balls[p.side].x-52.5)/52.5,ballY:(p,c)=>(c.balls[p.side].y-34)/34,toBallX:(p,c)=>(c.balls[p.side].x-p.at.x)/10,toBallY:(p,c)=>(c.balls[p.side].y-p.at.y)/10,
+  ballNear:(p,c)=>Math.exp(-Math.hypot(c.balls[p.side].x-p.at.x,c.balls[p.side].y-p.at.y)/8),ballVX:(p,c)=>c.speed[p.side].x/10,ballVY:(p,c)=>c.speed[p.side].y/10,
+  landX:(p,c)=>(c.land[p.side].x-p.at.x)/10,landY:(p,c)=>(c.land[p.side].y-p.at.y)/10,landIn:(p,c)=>c.left/3,
+  attack:(p,c)=>p.side===c.side?1:0,fresh:(p,c)=>Math.exp(-c.since/4),settled:(p,c)=>Math.exp(-c.since/20),
+  line:(p,c)=>clamp(c.line[p.side]-p.at.x,-15,30)/10,rank:p=>1/(1+p.rank),carrier:p=>p.led&&!p.keeper?1:0,passer:p=>p.passer?1:0,driftX:p=>p.ex,driftY:p=>p.ey,
+};
+const orders=s=>[0,1].map(side=>({mentality:0,pressing:0,tempo:0,width:0,...(s.instructionVersion===1?s.teams[side].instructions:null)}));
+function sortNear(list){
+  for(const p of list){p.men=[];p.mates=[]}
+  for(const p of list)for(const o of list)if(o!==p&&!o.keeper){
+    const same=p.side===o.side,q=same?o.at:{x:105-o.at.x,y:68-o.at.y,vx:-o.at.vx,vy:-o.at.vy},into=same?p.mates:p.men;
+    const dx=q.x-p.at.x,dy=q.y-p.at.y,d=Math.sqrt(dx*dx+dy*dy);if(into.length===3&&d>=into[2].d)continue;
+    // The three nearest, in order.
+    let i=into.length<3?into.length:2;for(;i>0&&into[i-1].d>d;i--)into[i]=into[i-1];
+    into[i]={x:q.x,y:q.y,vx:q.vx,vy:q.vy,d};
+  }
+}
+const minuteOf=s=>(s.half===1?0:45)+s.inHalf/60;
+function learnedMoves(s,net,players,{balls,line,side,since,lands,second,m,mirrors}){
+  const flying=second>m.delay&&second<=lands,v={x:flying?(m.ballTo.x-m.ballFrom.x)/m.travel:0,y:flying?(m.ballTo.y-m.ballFrom.y)/m.travel:0};
+  sortNear(players);
+  for(const p of players){p.man??=s.teams[p.side].squad[p.id];p.group??=movementGroup(p.slot)}
+  for(const own of [0,1]){const b=balls[own];players.filter(p=>p.side===own&&!p.keeper).map(p=>[(p.at.x-b.x)**2+(p.at.y-b.y)**2,p]).sort((a,b)=>a[0]-b[0]).forEach(([,p],i)=>{p.rank=i})}
+  for(const p of players)p.rank??=11;
+  const c={balls,line,side,since,left:Math.max(0,lands-second),land:mirrors.map(k=>flip(m.ballTo,k)),speed:mirrors.map(k=>k?{x:-v.x,y:-v.y}:v),orders:orders(s),score:s.score,minute:minuteOf(s)};
+  try{
+    const out=net.run({player:netSeen(net,players,c),...(net.near?{near:netNear(players)}:{})}),y=out.move;if(!g.Net.sound(out))return null;
+    const k=net.use.weight??1,limit=v=>clamp(v,-9,9);
+    return {added:!!net.use.linear||k!==1,of:(i,row)=>{const o=i*y.d,vx=y.a[o]*k+(net.use.linear?row.vx:row?(1-k)*row.vx:0),vy=y.a[o+1]*k+(net.use.linear?row.vy:row?(1-k)*row.vy:0);
+      return {vx:limit(vx),vy:limit(vy),sd:y.d===4?[clamp(y.a[o+2],0,2),clamp(y.a[o+3],0,2)]:undefined}}};
+  }catch{return null}
+}
+const choiceSight={...personal,
+  dX:(p,c)=>(p.seen.x-c.ball.x)/10,dY:(p,c)=>(p.seen.y-c.ball.y)/10,d:(p,c)=>p.d/10,near:(p,c)=>Math.exp(-p.d/5),seenX:p=>(p.seen.x-52.5)/52.5,seenY:p=>(p.seen.y-34)/34,wide:p=>Math.abs(p.seen.y-34)/34,seenVX:p=>p.seen.vx/5,seenVY:p=>p.seen.vy/5,
+  holder:p=>p.role===0?1:0,mate:p=>p.role===1?1:0,man:p=>p.role===2?1:0,
+  room:p=>Math.min(p.men[0]?.d??15,15)/5,lane:p=>Math.min(p.lane,5)/2,laneNear:p=>Math.exp(-p.lane/.5),beyond:p=>p.beyond?1:0,line:(p,c)=>clamp(c.line-p.seen.x,-15,30)/10,
+  goal:p=>Math.hypot(105-p.seen.x,34-p.seen.y)/20,chance:p=>Math.log(p.chance/.12),box:p=>p.seen.x>=88.5&&Math.abs(p.seen.y-34)<=20.16?1:0,threat:p=>p.threat*10,
+  pressure:(p,c)=>Math.exp(-c.gap/3),counter:(p,c)=>c.counter?1:0,passes:(p,c)=>Math.min(c.passes,10)/10,held:(p,c)=>clamp(c.held/30,0,1),
+  ...Object.fromEntries(['loose','long','carry','cross'].map(k=>['from'+k,(p,c)=>c.origin===k?1:0])),
+};
+// The man on the ball and everybody he can see, in his direction of play.
+function learnedChoice(s,net,{side,dir,ball,holder,mates,opponents,places,line,gap,counter,origin,fit}){
+  const now=new Map(places.map(p=>[p.id,p])),run=s.movement?.run??{},other=1-side,o=flip(ball,dir);
+  const token=(id,own,role)=>{
+    const q=now.get(id),at=flip(q,own===side?dir:1-dir),v=run[id]??[0,0],man=s.teams[own].squad[id],seen=flip(q,dir),turn=own===side?1:-1;
+    return {id,side:own,role,man,keeper:s.teams[own].ids[0]===id,group:q.group,at:{x:at.x,y:at.y,vx:v[0],vy:v[1]},seen:{x:seen.x,y:seen.y,vx:v[0]*turn,vy:v[1]*turn}};
+  };
+  try{
+    const list=[token(holder.id,side,0),...mates.filter(id=>now.has(id)).map(id=>token(id,side,1)),...opponents.filter(p=>now.has(p.id)).map(p=>token(p.id,other,2))];
+    for(const own of [0,1]){const at=new Map(teamSlots(s.teams[own]).map((slot,i)=>[s.teams[own].ids[i],movementGroup(slot)]));for(const p of list)if(p.side===own)p.group=at.get(p.id)??'CM'}
+    sortNear(list);const men=list.filter(p=>p.role===2);
+    for(const p of list){
+      p.d=Math.hypot(p.seen.x-o.x,p.seen.y-o.y);p.chance=clamp(xG(p.seen,0,false,fit),.002,.95);p.threat=xT(p.seen,0,fit);p.beyond=p.role===1&&p.seen.x>line;p.lane=5;
+      if(p.role===1&&p.d>1){const ux=(p.seen.x-o.x)/p.d,uy=(p.seen.y-o.y)/p.d;for(const e of men){const rx=e.seen.x-o.x,ry=e.seen.y-o.y,t=clamp(rx*ux+ry*uy,0,p.d);if(t>1)p.lane=Math.min(p.lane,Math.hypot(rx-t*ux,ry-t*uy)/(1+.25*t))}}
+    }
+    const c={ball:o,line,gap,counter,origin,passes:s.possessionCount?.n??0,held:s.play-(s.possession?.time??s.play),orders:orders(s),score:s.score,minute:minuteOf(s)};
+    const out=net.run({player:netSeen(net,list,c),...(net.near?{near:netNear(list)}:{})});if(!g.Net.sound(out))return null;
+    return {use:net.use,pass:new Map(list.map((p,i)=>[p.id,clamp(out.pass.a[i],-12,12)])),shot:clamp(out.act.a[0],-12,12),carry:clamp(out.act.a[1],-4,4)};
+  }catch{return null}
+}
 // Every player's learned movement over one engine movement, second by second. The ball's path, the
 // passer, the receiver and the keepers are given by m; everybody else reads the game for himself.
 function rollMotion(s,m,from,memory,M){
@@ -1596,10 +1727,6 @@ function rollMotion(s,m,from,memory,M){
     const mirror=mirrors[beaten.side],a=flip(m.ballFrom,mirror),b=flip(m.ballTo,mirror),side=beaten.at.y>=a.y+(b.y-a.y)*.5?1:-1;
     beaten.led=true;beaten.goal=pos(a.x+(b.x-a.x)*.5,a.y+(b.y-a.y)*.5+side*2.6);
   }
-  const marker=s.marker&&players.find(p=>p.id===s.marker);
-  if(marker&&!marker.keeper&&!marker.led){
-    const spot=flip(m.ballTo,mirrors[marker.side]);marker.led=true;marker.goal=pos(spot.x-1.1,spot.y+(spot.y>34?-.7:.7));
-  }
   // Repeatable variation: the same match always draws the same runs.
   const seed=Math.imul((s.seed>>>0)^0x9e3779b9,0x85ebca6b);
   const uniform=(index,second,k)=>{
@@ -1612,6 +1739,7 @@ function rollMotion(s,m,from,memory,M){
   };
   const N=M.variation,own=Math.sqrt(1-N.shared),all=Math.sqrt(N.shared),blend=Math.sqrt(1-N.persist**2);
   const rows=[0,1].map(attacking=>players.map(p=>M[attacking?'attack':'defence'][movementGroup(p.slot)]));
+  const learned=playerNet(s,'movement'),T=M.tune??{},cap=T.cap??8;
   let side=memory.side,since=memory.since;
   for(let second=1;second<=dt;second++){
     const part=clamp((second-m.delay)/m.travel,0,1),spot={x:m.ballFrom.x+(m.ballTo.x-m.ballFrom.x)*part,y:m.ballFrom.y+(m.ballTo.y-m.ballFrom.y)*part};
@@ -1637,6 +1765,7 @@ function rollMotion(s,m,from,memory,M){
     const balls=mirrors.map(mirror=>flip(spot,mirror)),fresh=Math.exp(-since/4),clock=m.begin+second,waves=[normals(900,clock),normals(901,clock)];
     let presser=null;
     if(M.space?.press){let nearest=16;for(const p of players)if(p.side!==side&&!p.keeper&&!p.led){const b=balls[p.side],d=Math.sqrt((b.x-p.at.x)**2+(b.y-p.at.y)**2);if(d<nearest){nearest=d;presser=p}}}
+    const moves=learned?learnedMoves(s,learned,players,{balls,line,side,since,lands,second,m,mirrors}):null;
     const next=players.map((p,i)=>{
       const q=p.at,mirror=mirrors[p.side];
       if(p.led){
@@ -1647,11 +1776,12 @@ function rollMotion(s,m,from,memory,M){
       }
       if(p.passer&&second<=m.delay)return {...q,vx:0,vy:0};
       const near=balls[p.side],row=rows[p.side===side?1:0][i],limit=line[p.side];
-      const v=movementStep(row,p.slot,q,(near.x-52.5)/52.5,(near.y-34)/34,near,fresh,man[i],mate[i],limit);
+      const own1=moves&&!moves.added?null:movementStep(row,p.slot,q,(near.x-52.5)/52.5,(near.y-34)/34,near,fresh,man[i],mate[i],limit);
+      const v=moves?moves.of(i,own1):own1,sd=v.sd??row.sd;
       const noise=normals(p.index,clock);
       p.ex=N.persist*p.ex+blend*(own*noise[0]+all*waves[p.side][0]);
       p.ey=N.persist*p.ey+blend*(own*noise[1]+all*waves[p.side][1]);
-      let vx=v.vx+p.ex*row.sd[0]*N.scale,vy=v.vy+p.ey*row.sd[1]*N.scale;
+      let vx=v.vx+p.ex*sd[0]*N.scale,vy=v.vy+p.ey*sd[1]*N.scale;
       // With the ball a side spreads: nobody crowds the man on the ball or a team-mate, and the
       // wide men hold their width (movementModel.space, fitted to the distances in tracking data).
       if(M.space&&p.side===side){
@@ -1663,7 +1793,7 @@ function rollMotion(s,m,from,memory,M){
         const G=M.space,bx=near.x-1.6-q.x,by=near.y-q.y,b=Math.sqrt(bx*bx+by*by)||.01,go=G.press*Math.min(1,b/5)*clamp(1.15-near.x/75,.15,1);
         vx+=bx/b*go;vy+=by/b*go;
       }
-      const pace=Math.min(1,8/Math.max(.01,Math.sqrt(vx*vx+vy*vy)));vx*=pace;vy*=pace;
+      const pace=Math.min(1,cap/Math.max(.01,Math.sqrt(vx*vx+vy*vy)));vx*=pace;vy*=pace;
       // Beyond the last defender he turns back; nobody waits there.
       if(q.x+vx>limit)vx=Math.max(limit-q.x-.3,-3);
       const at={x:clamp(q.x+vx,2.5,102.5),y:clamp(q.y+vy,1.5,66.5)};
@@ -1674,7 +1804,7 @@ function rollMotion(s,m,from,memory,M){
   // Shirts keep apart enough to be read.
   for(let pass=0;pass<3;pass++)for(let i=0;i<players.length;i++)for(let j=0;j<i;j++){
     const a=players[i],b=players[j];if(a.led&&b.led)continue;
-    const same=a.side===b.side,q=same?b.at:{x:105-b.at.x,y:68-b.at.y},dx=a.at.x-q.x,dy=a.at.y-q.y,d=Math.sqrt(dx*dx+dy*dy),room=same?4.5:2.2;
+    const same=a.side===b.side,q=same?b.at:{x:105-b.at.x,y:68-b.at.y},dx=a.at.x-q.x,dy=a.at.y-q.y,d=Math.sqrt(dx*dx+dy*dy),room=same?T.mates??4.5:T.men??2.2;
     if(d>=room)continue;
     const push=(room-d)/(a.led||b.led?1:2),ux=d>.01?dx/d:0,uy=d>.01?dy/d:1,sign=same?-1:1;
     if(!a.led){a.at.x+=ux*push;a.at.y+=uy*push}
@@ -1692,7 +1822,7 @@ function rollMotion(s,m,from,memory,M){
 // Where everyone is heading when a decision is made on live positions: his last speed carried on.
 // Keepers hold the position the block gives them.
 function headings(s,ball,elapsed){
-  const lead=1.2,at=new Map(s.motion.to.map(p=>[p.id,p]));
+  const lead=s.movementModel?.tune?.lead??1.2,at=new Map(s.motion.to.map(p=>[p.id,p]));
   return [0,1].flatMap(side=>{
     const mirror=(s.half===2?1:0)^side;
     return anchors(s,side,ball,elapsed).map(p=>{
@@ -1856,8 +1986,6 @@ function setPieceDelivery(s,side,ball,dir,points,op,P){
     // The attacker wins the first contact; the next action is a header or shot from a cross.
     taker.stats.completed++;
     Object.assign(loc(receiver)||{},spot);
-    // In a crowded box he is marked: the nearest defender goes to the ball with him.
-    if(s.decisionModel?.live)s.marker=nearest(op.ids.slice(1).filter(Boolean).map(loc).filter(Boolean),spot)?.id;
     s.owner=receiver;s.assist=taker.id;addEvent(s,'pass',side,taker.id,receiver);s.events.at(-1).move='cross';
     // First contact from a corner: often an attempt straight away, mostly with the head.
     if(SP&&random(s)<SP.firstShot)s.firstContact={id:receiver,header:random(s)<SP.header};
@@ -1991,10 +2119,13 @@ function action(s){
   // Learned decisions (model.decisionModel, Tools/fit-decisions.py): real players' choice between
   // shooting and passing from their chance and the room they have. The match factors above
   // (strength, instructions, mood, score) shift those odds; q is the share left to a pass.
-  const DM=s.decisionModel,carryShare=P?clamp(P.engine.carryScale*choice.carry/(choice.pass+choice.carry)*(contested?1+.65*(style?.dribbleFrequency??0):1)*(mind?mind.carry:1)*(DM?dribbleUrge(DM.dribble,holder,o,near,ball,contested):1),0,.9):0;
+  const DM=s.decisionModel,choiceNet=live&&DM&&!s.restart?playerNet(s,'choice'):null;
+  const eye=choiceNet?learnedChoice(s,choiceNet,{side,dir,ball,holder,mates:receiverIDs,opponents,places:[...old.values()].map(p=>p.id===holder.id?{...p,...ball}:p),line:offsideLine(ball,opponents,dir),gap:dist(near,ball),counter,origin,fit}):null;
+  const carryShare=P?clamp(P.engine.carryScale*choice.carry/(choice.pass+choice.carry)*(contested?1+.65*(style?.dribbleFrequency??0):1)*(mind?mind.carry:1)*(DM?dribbleUrge(DM.dribble,holder,o,near,ball,contested):1)*(eye?Math.exp((eye.use.carry??0)*eye.carry):1),0,.9):0;
   if(DM&&P&&!isKeeper&&o.x>=70){
     const here=xG(o,0,false,fit),L=Math.log(here/.12),c=DM.shot.coef,room=Math.min(6,dist(near,ball));
-    const u=c[0]+c[1]*L+c[2]*L*L+c[3]*Math.exp(-room/2)+(inBox?c[4]:DM.shot.outside)+(DM.shot.role[holder.role]??0)+DM.shot.shift
+    const given=c[0]+c[1]*L+c[2]*L*L+c[3]*Math.exp(-room/2)+(inBox?c[4]:DM.shot.outside)+(DM.shot.role[holder.role]??0),k=eye?.use.shot??0;
+    const u=(k?given*(1-k)+eye.shot*k:given)+DM.shot.shift
       +DM.shot.context*Math.log(clamp(Math.sqrt(strength)*urgency*opportunity*(holder.matchStyle?.shoot??1)*(1+chase)*contextRate*(mind?mind.shot:1),.2,5));
     const p=1/(1+Math.exp(-u)),q=1-carryShare;
     shotChance=p*q/(1-p+p*q);
@@ -2155,7 +2286,8 @@ function action(s){
     else {
       // b: the defender he leaves behind, when the run carries him past.
       const past=DM&&contested&&!near.keeper&&(dir?near.x-target.x:target.x-near.x)>=1;
-      addEvent(s,'carry',side,last,past?near.id:null);if(contested)s.events.at(-1).move='takeOn'}
+      addEvent(s,'carry',side,last,past?near.id:null);if(contested)s.events.at(-1).move='takeOn';
+      const trick=past?trickOf(s,holder,o,dist(near,ball)):null;if(trick)s.events.at(-1).trick=trick}
     travel=dt;
   }else{netRecord(s,side,'pass',o);
     const pressure=s.rulesVersion===2?clamp(1-dist(near,ball)/9,0,1):0;
@@ -2208,7 +2340,7 @@ function action(s){
         value=(P.engine.valueWeight+P.engine.valueSkill*(holder.skill.pass-.8))*gain*100;
       }
       // The learned destination model replaces the hand-set forward, threat and length terms.
-      const weight=P?Math.exp(clamp((N?netDest(N,choice.q,features):dot(P.destination.coef,features))+P.engine.lengthBias*length/10+P.engine.crossBias*features[8]+(P.engine.boxBias??0)*features[7]*(1-features[8])+(direct-1)*advance*.052-risk*(DM?DM.pass.risk:1)*P.engine.riskWeight*caution*(mind?mind.risk:1)+support+preference+value+(DM?DM.pass.scale*passOpenness(DM.pass.coef,ball,now,opponents)+(live?(DM.pass.target?.[role]??0)*features[7]+(DM.pass.cross?.[holder.role]??0)*features[8]:0):0)+(sp?.dom?sp.edge[side]*((sp.dom.advance??0)*advance/10+(sp.dom.long??0)*clamp((length-22)/15,-1,1)):0),-8,6))
+      const weight=P?Math.exp(clamp((N?netDest(N,choice.q,features):dot(P.destination.coef,features))*(eye?eye.use.dest??1:1)+P.engine.lengthBias*length/10+P.engine.crossBias*features[8]+(P.engine.boxBias??0)*features[7]*(1-features[8])+(direct-1)*advance*.052-risk*(DM?DM.pass.risk:1)*P.engine.riskWeight*caution*(mind?mind.risk:1)+support+preference+value+(DM?DM.pass.scale*(eye?.use.open===0?0:passOpenness(DM.pass.coef,ball,now,opponents))+(eye?(eye.use.pass??1)*(eye.pass.get(id)??0):0)+(live?(DM.pass.target?.[role]??0)*features[7]+(DM.pass.cross?.[holder.role]??0)*features[8]:0):0)+(sp?.dom?sp.edge[side]*((sp.dom.advance??0)*advance/10+(sp.dom.long??0)*clamp((length-22)/15,-1,1)):0),-8,6))
         :Math.exp(clamp(advance*.052*direct+gain*13-length*.026-risk*2.4*caution+support+preference,-5,4));
       return {id,dest,risk,beyond,type,cross:P?features[8]===1:cross,length,features,weight:beyond?weight*(P?P.engine.offsideWeight:.028):weight}});
     const pick=weighted(s,options,x=>x.weight);target=pick.dest;travel=dist(ball,target)/15;holder.stats.passes++;
@@ -2278,7 +2410,7 @@ function action(s){
   const active=loc(s.owner);
   if(active&&!s.restart){active.x=target.x;active.y=target.y}
   if(carrier&&last!==s.owner){carrier.x=ball.x;carrier.y=ball.y}
-  setMotion(s,points,target,start,start+dt,travel,firstOwner);if(s.marker)delete s.marker;s.next=start+dt;
+  setMotion(s,points,target,start,start+dt,travel,firstOwner);s.next=start+dt;
   if(offsideReceiver){
     s.motion.receiverID=offsideReceiver;
     s.motion.delay=dt-s.motion.travel;
@@ -2461,7 +2593,19 @@ function report(s){return s.teams.flatMap(t=>Object.values(t.squad).filter(p=>p.
 // Level 8: the stronger side controls the game (strengthResponse.dominance) and shot
 // response may go below .3 (territory now carries part of the edge).
 // Level 10: shooting, passing and dribbling choices learned from tracking data (model.decisionModel).
-const policyLevel=10;
+// Level 11: the movement and decision models travel with the policy (movement, decisions, shapes), and it
+// may bring trained nets for both (nets.movement, nets.choice; see loadNet).
+const policyLevel=11;
+const tuneBounds={cap:[6,9.5],mates:[1,6],men:[.5,4],lead:[0,2.5]};
+// Numbers of a policy laid over those of the bundled model: only what is there already, same sizes, sane values.
+function laidOver(base,over,limit){
+  if(Array.isArray(base))return Array.isArray(over)&&over.length===base.length&&over.every((v,i)=>typeof base[i]==='number'&&typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=limit)?[...over]:null;
+  if(typeof base==='number')return typeof over==='number'&&Number.isFinite(over)&&Math.abs(over)<=limit?over:null;
+  if(!base||typeof base!=='object'||!over||typeof over!=='object'||Array.isArray(over))return null;
+  const out={...base};
+  for(const [k,v] of Object.entries(over)){if(!Object.hasOwn(base,k)||k==='version')return null;const x=laidOver(base[k],v,limit);if(x===null)return null;out[k]=x}
+  return out;
+}
 // Level 9: forecast and match-day models travel with the policy (bounds for each number).
 const level9Bounds={
   variance:{tempo:[0,.5],form:[0,.5]},
@@ -2470,7 +2614,7 @@ const level9Bounds={
   lineup:{k:[0,.6],cap:[0,.6]},
   mood:{crowdMood:[0,.2]}};
 const policyBounds={tempoOffset:[0,6],shotScale:[.1,2],boxShotScale:[.2,3],carryScale:[.3,4],riskWeight:[.2,8],
-  successSkill:[0,10],successRisk:[0,5],lengthBias:[-2,3],crossBias:[-2,4],offsideWeight:[.01,1.5],successShift:[-2,2],
+  successSkill:[0,10],successRisk:[0,5],lengthBias:[-2,3],crossBias:[-2,8],offsideWeight:[.01,1.5],successShift:[-2,2],
   boxBias:[-4,2],valueWeight:[-2,4],valueSkill:[0,10],foulRate:[.005,.1],foulBoxRate:[.0002,.08],cardRate:[.03,.4],
   savedMissRate:[.05,.6],carryRisk:[0,.2],shotDF:[.3,4],shotMF:[.1,4],
   cornerClear:[0,.9],cornerSave:[0,.9],cornerMiss:[0,.6],cornerWin:[.02,.9],cornerDF:[.3,6],freeKickShot:[0,1],freeKickCross:[0,1]};
@@ -2562,10 +2706,27 @@ function withPolicy(base,policy){
     for(const [k,x] of Object.entries(v)){const b=bounds[k];if(!b||typeof x!=='number'||!Number.isFinite(x)||x<b[0]||x>b[1])return null}
     l9[section]={...v};
   }
+  // Level 11: how players move and choose, and the nets that do it better.
+  const l11={};
+  if(policy.movement!==undefined){
+    const {tune,...rows}=policy.movement??{};if(!base.movementModel)return null;
+    const laid=laidOver(base.movementModel,rows,20);if(!laid)return null;
+    // Shares of one: rollMotion takes the root of what is left of them.
+    const spread=laid.variation;if(spread&&(spread.scale<0||['shared','persist'].some(k=>!(spread[k]>=0&&spread[k]<=1))))return null;
+    if(tune!==undefined&&!(tune&&typeof tune==='object'&&Object.entries(tune).every(([k,v])=>{const b=tuneBounds[k];return b&&typeof v==='number'&&v>=b[0]&&v<=b[1]})))return null;
+    l11.movementModel={...laid,...(tune?{tune:{...tune}}:{})};
+  }
+  if(policy.decisions!==undefined){const laid=base.decisionModel&&laidOver(base.decisionModel,policy.decisions,20);if(!laid||laid.live!==base.decisionModel.live)return null;l11.decisionModel=laid}
+  if(policy.shapes!==undefined){const laid=base.shapeModel&&laidOver({goals:base.shapeModel.goals,pair:base.shapeModel.pair},policy.shapes,1.5);if(!laid)return null;l11.shapeModel={...base.shapeModel,...laid}}
+  if(policy.nets!==undefined){
+    const all=policy.nets;if(!base.decisionModel?.live||!all||typeof all!=='object'||!Object.keys(all).length)return null;
+    for(const [kind,file] of Object.entries(all))if(!Object.hasOwn(netRows,kind)||!loadNet(kind,file))return null;
+    l11.playerNets={...all};
+  }
   if(sp?.corner&&['cross','wide','tackle'].some(k=>sp.corner[k]!==undefined&&!(sp.corner[k]>=0&&sp.corner[k]<=.9)))return null;
   const playTypes=Object.keys(tactics).length?{...base.playTypes,tactics:{...base.playTypes.tactics,...tactics}}:base.playTypes;
   const selfPlay={...(pm.selfPlay||{}),version:policy.version,trainedAt:typeof policy.trainedAt==='string'?policy.trainedAt.slice(0,10):undefined,downloaded:true};
-  return {...base,...(playTypes?{playTypes}:{}),...(sp?{setPieces:{...base.setPieces,corner:{...sp.corner,roles:{...sp.corner.roles},...(sp.corner.finish?{finish:{...sp.corner.finish}}:{})},freeKick:{bands:[...sp.freeKick.bands],direct:[...sp.freeKick.direct],xg:{...sp.freeKick.xg}}}}:{}),...(block?{defenceModel:{...base.defenceModel,block:{follow:{...block.follow},pull:{...block.pull},...(block.floor?{floor:{...block.floor}}:{}),...(block.push?{push:{...block.push}}:{}),...(block.box?{box:{...block.box}}:{}),...(block.track?{track:{...block.track}}:{}),...(block.screen?{screen:{...block.screen}}:{})}}}:{}),
+  return {...base,...(playTypes?{playTypes}:{}),...(sp?{setPieces:{...base.setPieces,corner:{...sp.corner,roles:{...sp.corner.roles},...(sp.corner.finish?{finish:{...sp.corner.finish}}:{})},freeKick:{bands:[...sp.freeKick.bands],direct:[...sp.freeKick.direct],xg:{...sp.freeKick.xg}}}}:{}),...(block?{defenceModel:{...base.defenceModel,block:{follow:{...block.follow},pull:{...block.pull},...(block.floor?{floor:{...block.floor}}:{}),...(block.push?{push:{...block.push}}:{}),...(block.box?{box:{...block.box}}:{}),...(block.track?{track:{...block.track}}:{}),...(block.screen?{screen:{...block.screen}}:{}),...(block.press?{press:{...block.press}}:{})}}}:{}),
     ...(ab?{abilityModel:{...base.abilityModel,...(ab.centre!==undefined?{centre:ab.centre}:{}),...(ab.centreSkill!==undefined?{centreSkill:ab.centreSkill}:{}),...(ab.basis!==undefined?{basis:ab.basis}:{}),...(ab.skill?{skill:structuredCloneSkill(ab.skill)}:{})}}:{}),
     ...(ie?{instructionEffects:{...base.instructionEffects,...ie}}:{}),
     ...(l9.variance?{matchVariance:{version:1,...l9.variance}}:{}),
@@ -2573,8 +2734,9 @@ function withPolicy(base,policy){
     ...(l9.availability?{availabilityModel:{version:1,...l9.availability}}:{}),
     ...(l9.lineup&&base.lineupModel?{lineupModel:{...base.lineupModel,...l9.lineup}}:{}),
     ...(l9.mood&&base.personality?{personality:{...base.personality,...l9.mood}}:{}),
+    ...l11,
     strengthResponse:{...base.strengthResponse,...strength,...(strength.dominance?{dominance:{...strength.dominance}}:{})},processModel:{...pm,engine:{...pm.engine,...engine},...(policy.net?{net:policy.net}:{}),selfPlay}};
 }
-g.Engine={pitchMotion,bench,configure:m=>{model=m},passTypeOf,shotTypeOf,withPolicy,policyLevel,formations:Object.keys(formations),slots:(shape,layout)=>(layout?customSlots(layout):slots(shape)).map(slot=>({...slot})),normalizeLayout,reshape,windowReason,lineup,ability,playerProfile,applyTraitReferences,fitnessProfile,matchFitness,seasonConsequences,arrival,xG,xT,threatOnPass,offsideLine,interceptPass,kitPair,make,advance,tactics,positionFit,table,report,matchRatings:rows=>rows.map(matchRating),normalizeInstructions,instructionKeys,publicEstimate,lineupEffect};
+g.Engine={pitchMotion,bench,configure:m=>{model=m;for(const [kind,file] of Object.entries(m?.playerNets??{}))loadNet(kind,file)},passTypeOf,shotTypeOf,withPolicy,remember,policyLevel,formations:Object.keys(formations),slots:(shape,layout)=>(layout?customSlots(layout):slots(shape)).map(slot=>({...slot})),normalizeLayout,reshape,windowReason,lineup,ability,playerProfile,applyTraitReferences,fitnessProfile,matchFitness,seasonConsequences,arrival,xG,xT,threatOnPass,offsideLine,interceptPass,kitPair,make,advance,tactics,positionFit,table,report,matchRatings:rows=>rows.map(matchRating),normalizeInstructions,instructionKeys,publicEstimate,lineupEffect};
 })(globalThis);
 

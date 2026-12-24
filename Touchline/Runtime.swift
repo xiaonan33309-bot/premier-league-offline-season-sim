@@ -10,11 +10,14 @@ final class Runtime {
     /// The bundled model.json, parsed once: applyPolicy merges every downloaded policy into it.
     private let bundledModel: Any
     private let decoder = JSONDecoder()
-    init(policy: String? = nil) throws {
+    init(policy: String? = nil,past: [String] = []) throws {
         guard let js = JSContext() else { throw GameError.message("javascript") }
         context = js
+        NetMaths.install(js)
         let model = try JSONSerialization.jsonObject(with:Data(Self.resource("model","json").utf8))
         bundledModel = model
+        js.evaluateScript(try Self.netRunner())
+        try check()
         for file in ["feeds", "engine", "device", "ratings"] {
             js.evaluateScript(try Self.resource(file,"js"))
             try check()
@@ -24,6 +27,7 @@ final class Runtime {
         // A stored policy that no longer validates (for example after an app update
         // bundles a newer one) is ignored and the bundled parameters stay in use.
         if let policy { _ = try? applyPolicy(policy) }
+        for text in past { try? remember(text) }
         if let values=model as? Payload,let prior=values["teamModel"],let training=values["teamFormTraining"] {
             _ = try raw("Feeds","configureTeamForm",[prior,training])
         }
@@ -46,17 +50,33 @@ final class Runtime {
         policyVersion = version
         return version
     }
+    /// The trained nets of an earlier policy, for matches that began with them. Nothing else of it is used.
+    private func remember(_ text: String) throws {
+        _ = try raw("Engine","remember",[try JSONSerialization.jsonObject(with:Data(text.utf8))])
+    }
     nonisolated static func resource(_ file: String,_ ext: String) throws -> String {
         guard let url=Bundle.main.url(forResource:file,withExtension:ext) else{throw GameError.message("resource-"+file)}
         return try String(contentsOf:url,encoding:.utf8)
     }
+    /// Runs the trained nets of a policy; the films use the same file.
+    nonisolated private static func netRunner() throws -> String {
+        guard let url=Bundle.main.url(forResource:"net",withExtension:"js",subdirectory:"Film") else{throw GameError.message("resource-net")}
+        return try String(contentsOf:url,encoding:.utf8)
+    }
     // This JSContext belongs only to this worker. UI sessions never cross the actor boundary.
-    nonisolated static func forecast(_ snapshots:[String:String]) throws -> [String:Double] {
+    nonisolated static func forecast(_ snapshots:[String:String],policies:[String]=[]) throws -> [String:Double] {
         try Task.checkCancellation()
         guard let js=JSContext() else{throw GameError.message("javascript")}
+        NetMaths.install(js)
+        js.evaluateScript(try netRunner())
         for file in ["engine","device"] {js.evaluateScript(try resource(file,"js"))}
         let model=try JSONSerialization.jsonObject(with:Data(resource("model","json").utf8))
-        js.objectForKeyedSubscript("Engine")?.invokeMethod("configure",withArguments:[model])
+        let engine=js.objectForKeyedSubscript("Engine")
+        engine?.invokeMethod("configure",withArguments:[model])
+        // A match under way needs the trained nets it began with; everything else is in its saved state.
+        for text in policies {
+            if let policy=try? JSONSerialization.jsonObject(with:Data(text.utf8)) {engine?.invokeMethod("remember",withArguments:[policy])}
+        }
         guard js.exception==nil,let device=js.objectForKeyedSubscript("Device") else{throw GameError.message("engine")}
         var deadlines:[String:Double]=[:]
         for (id,snapshot) in snapshots {
@@ -98,6 +118,52 @@ final class Runtime {
             _=RunLoop.current.run(mode:.default,before:Date(timeIntervalSinceNow:0.005))
         }
         guard let result else{throw GameError.message("parquet")};return try result.get()
+    }
+}
+/// The matrix product of Film/net.js, which would be slow in JavaScript without its compiler. It adds in the
+/// same order with the same rounding, so a match runs the same to the last bit with or without it.
+enum NetMaths {
+    static func install(_ js:JSContext) {
+        guard let context=js.jsGlobalContextRef else{return}
+        let name=JSStringCreateWithUTF8CString("netTimes")
+        defer{JSStringRelease(name)}
+        // netTimes(x,rows,width,from,weights,inputs,outputs,offsets or null,result) -> true when done
+        let function=JSObjectMakeFunctionWithCallback(context,name){context,_,_,count,arguments,_ in
+            let no=JSValueMakeBoolean(context,false)
+            guard let context,count==9,let arguments else{return no}
+            func floats(_ i:Int)->UnsafeMutableBufferPointer<Float>? {
+                guard let value=arguments[i],JSValueGetTypedArrayType(context,value,nil)==kJSTypedArrayTypeFloat32Array,
+                      let object=JSValueToObject(context,value,nil),let start=JSObjectGetTypedArrayBytesPtr(context,object,nil) else{return nil}
+                // The pointer is to the buffer; net.js never uses a part of one.
+                guard JSObjectGetTypedArrayByteOffset(context,object,nil)==0 else{return nil}
+                let length=JSObjectGetTypedArrayLength(context,object,nil)
+                return UnsafeMutableBufferPointer(start:start.assumingMemoryBound(to:Float.self),count:length)
+            }
+            func whole(_ i:Int)->Int {
+                let value=JSValueToNumber(context,arguments[i],nil)
+                return value>=0&&value<=1_000_000 ? Int(value):-1
+            }
+            let rows=whole(1),width=whole(2),from=whole(3),inputs=whole(5),outputs=whole(6)
+            guard let x=floats(0),let w=floats(4),let y=floats(8),rows>0,width>0,from>=0,inputs>0,outputs>0,from+inputs<=width,
+                  x.count==rows*width,w.count==inputs*outputs,y.count==rows*outputs else{return no}
+            var offsets:UnsafeMutableBufferPointer<Float>?
+            if !JSValueIsNull(context,arguments[7]) {
+                guard let b=floats(7),b.count==outputs else{return no}
+                offsets=b
+            }
+            for r in 0..<rows {
+                let out=y.baseAddress!+r*outputs
+                for j in 0..<outputs {out[j]=offsets?[j] ?? 0}
+                for i in 0..<inputs {
+                    let v=Double(x[r*width+from+i])
+                    if v==0 {continue}
+                    let row=w.baseAddress!+i*outputs
+                    for j in 0..<outputs {out[j]=Float(Double(out[j])+v*Double(row[j]))}
+                }
+            }
+            return JSValueMakeBoolean(context,true)
+        }
+        JSObjectSetProperty(context,JSContextGetGlobalObject(context),name,function,JSPropertyAttributes(kJSPropertyAttributeNone),nil)
     }
 }
 private extension Data {

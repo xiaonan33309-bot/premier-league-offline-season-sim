@@ -193,7 +193,7 @@ final class LeagueStore: ObservableObject {
     func boot(systemWake: Bool=false) {
         guard book==nil else{return}
         do {
-            let disk=try Database(url:databaseURL);db=disk;vm=try Runtime(policy:(try? disk.get(Self.policyKey,as:String.self)).flatMap{$0});loadPlayerRatings(disk);loadAvailability(disk);loadMatchRatings(disk)
+            let disk=try Database(url:databaseURL);db=disk;vm=try Runtime(policy:(try? disk.get(Self.policyKey,as:String.self)).flatMap{$0},past:Self.pastPolicies(disk));loadPlayerRatings(disk);loadAvailability(disk);loadMatchRatings(disk)
             var current:Season
             let decoder=JSONDecoder()
             let bundled=try decoder.decode(Season.self,from:Data(Runtime.resource("season","json").utf8))
@@ -358,10 +358,10 @@ final class LeagueStore: ObservableObject {
                 pending[match.id]=raw
             }
             guard !pending.isEmpty else{return}
-            let snapshots=pending
+            let snapshots=pending,policies=[(try? db.get(Self.policyKey,as:String.self)).flatMap{$0}].compactMap{$0}+Self.pastPolicies(db)
             forecastTask=Task { [weak self] in
                 guard !Task.isCancelled else{return}
-                let work=Task.detached(priority:.utility){try Runtime.forecast(snapshots)}
+                let work=Task.detached(priority:.utility){try Runtime.forecast(snapshots,policies:policies)}
                 do {
                     let result=try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
                     guard let self,!Task.isCancelled,!self.foreground else{return}
@@ -744,6 +744,9 @@ final class LeagueStore: ObservableObject {
         openSync=OpenSyncProgress(fraction:fraction,step:step)
     }
     static let policyKey="match-policy-v1"
+    /// The last few replaced policies that brought trained nets: a match keeps the nets it began with.
+    static let pastPoliciesKey="match-policies-past-v1"
+    static func pastPolicies(_ db:Database)->[String] {(try? db.get(pastPoliciesKey,as:[String].self)).flatMap{$0} ?? []}
     static let ratingsKey="player-ratings-v1"
     static let availabilityKey="availability-v1"
     static let matchRatingsKey="match-ratings-v1"
@@ -770,8 +773,18 @@ final class LeagueStore: ObservableObject {
             do {
                 let text=String(decoding:try await verified(entry),as:UTF8.self)
                 guard try vm.applyPolicy(text)==entry.version else{throw GameError.message("policy")}
+                if let old=(try? db.get(Self.policyKey,as:String.self)).flatMap({$0}),old.contains("\"nets\"") {
+                    try db.set(Self.pastPoliciesKey,Array(([old]+Self.pastPolicies(db)).prefix(4)))
+                }
                 try db.set(Self.policyKey,text)
             } catch {issues.append("policy \(entry.version)")}
+        }
+        // Bodies and captured moves for the films. The films read them when a match screen opens and check
+        // them once more themselves; an empty file with a newer version goes back to the bundled ones.
+        for (name,entry) in manifest.film.sorted(by:{$0.key<$1.key}) where entry.version>LearnedFilm.version(name) {
+            do {
+                try LearnedFilm.store(try await verified(entry),name:name,version:entry.version)
+            } catch {issues.append("\(name) \(entry.version)")}
         }
         if let entry=manifest.availability,entry.version>(availability?.version ?? 0) {
             do {

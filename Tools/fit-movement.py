@@ -180,5 +180,6 @@ if __name__ == '__main__':
     rows = {('attack' if ph else 'defence'): {G[g]: {'x': r(M[ph, g][0]), 'y': r(M[ph, g][1]), 'sd': r(M[ph, g][2:4])} for g in range(6)} for ph in (1, 0)}
     model = json.load(open(MODEL)); old = model.get('movementModel', {})
     model['movementModel'] = {'version': 1, 'variation': old.get('variation', {'scale': .8, 'shared': .6, 'persist': .42}), **rows,
+        **({'space': old['space']} if 'space' in old else {}),
         'heldOut': check, 'source': 'DFL/Sportec tracking via IDSSE (Bassek et al. 2025), CC BY 4.0'}
     if '--write' in sys.argv: json.dump(model, open(MODEL, 'w'), separators=(',', ':'), ensure_ascii=False)
