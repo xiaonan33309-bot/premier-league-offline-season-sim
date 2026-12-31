@@ -10,13 +10,13 @@
   "sha256": "05604860108d0ad96bdb0f60b8468ab5411f3549e28d8d5e779006525e052da1"
  },
  "availability": {
-  "version": 2026123108,
+  "version": 2026123116,
   "path": "Models/availability.json",
-  "sha256": "8f42f0aa702902ac9b9d92d9b4ac4c4b5c7506da2ce3a7170b808533bdb1c0c5"
+  "sha256": "96f6f7b792f488281d34290d757ee808d94a9a71a1266be0dc05afc2de71ec28"
  },
  "matchRatings": {
-  "version": 2026122818,
+  "version": 2026123116,
   "path": "Models/match-ratings.json",
-  "sha256": "2421c2b382a52e8fb30ea10c8b89e60d10d6ae74877a6418d59acf2fd1691825"
+  "sha256": "a48817a0eb111d92cf14fc6e3bcf01cc81a1be314ca338e09ff29dc37007d33a"
  }
 }
